@@ -62,6 +62,16 @@ def _clearing_account(company: str) -> str | None:
 	return frappe.db.get_value("Company", company, "azzir_intercompany_clearing_account")
 
 
+@frappe.whitelist()
+def get_company_cost_center(company: str) -> str | None:
+	"""Same cost center the settlement Journal Entries use for `company` -- exposed so
+	the client can keep the Payment Entry's own header Cost Center in sync with it
+	instead of leaving behind whatever company the field last belonged to (e.g. after
+	copying/amending a Payment Entry, or just not refreshing when Company is changed)."""
+	from azzir_fleet.intercompany_sale import _company_cost_center
+	return _company_cost_center(company)
+
+
 def before_validate(doc, method=None):
 	"""Just validates the setup -- paid_from/paid_to are left alone here. See the
 	module docstring for why: redirecting them to the clearing account up front is

@@ -8,8 +8,25 @@
 // the party's own normal account, same as any other payment. Two Journal Entries move
 // the money into the clearing accounts afterward (see intercompany_payment.py).
 
+// The header Cost Center never auto-refreshes to the current Company on its own --
+// ERPNext's core Payment Entry JS has no Company trigger for it at all, so it's left
+// at whatever it was (often a stale value carried over from copying/amending another
+// Payment Entry). For the sister-pay flow specifically, force it back in sync with
+// Company whenever that matters, instead of making the user clear/fix it by hand.
+function sync_cost_center(frm) {
+	if (!frm.doc.azzir_paid_on_behalf_of_sister || !frm.doc.company) return;
+	frappe.call({
+		method: "azzir_fleet.intercompany_payment.get_company_cost_center",
+		args: { company: frm.doc.company },
+		callback(r) {
+			if (r.message) frm.set_value("cost_center", r.message);
+		},
+	});
+}
+
 frappe.ui.form.on("Payment Entry", {
 	onload(frm) {
+		sync_cost_center(frm);
 		frm.set_query("azzir_sister_invoice", function () {
 			return {
 				filters: {
@@ -44,6 +61,9 @@ frappe.ui.form.on("Payment Entry", {
 			if (frm.doc[f]) frappe.model.set_value(frm.doctype, frm.docname, f, "");
 		});
 	},
+	company(frm) {
+		sync_cost_center(frm);
+	},
 	// Switching Receive/Pay changes which invoice field is even relevant.
 	payment_type(frm) {
 		if (!frm.doc.azzir_paid_on_behalf_of_sister) return;
@@ -56,7 +76,9 @@ frappe.ui.form.on("Payment Entry", {
 			["azzir_sister_company", "azzir_sister_invoice", "azzir_sister_purchase_invoice"].forEach((f) => {
 				frappe.model.set_value(frm.doctype, frm.docname, f, "");
 			});
+			return;
 		}
+		sync_cost_center(frm);
 	},
 	// Bring the paid/received amount down to match the picked invoice's own
 	// outstanding balance -- the whole point of this invoice is to settle exactly it.
