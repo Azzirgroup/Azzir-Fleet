@@ -63,6 +63,15 @@ frappe.ui.form.on("Payment Entry", {
 	},
 	company(frm) {
 		sync_cost_center(frm);
+		// Core only re-fetches Paid To/Paid From (the party's account) when Party or
+		// Payment Type changes -- NOT when Company does. If Company gets set/changed
+		// after Party is already picked (normal in this sister-pay flow, since the
+		// paying company varies), Paid To/Paid From is left blank instead of being
+		// re-derived for the new company. Re-run the same lookup core itself uses --
+		// scoped to the sister-pay flow only (not every Payment Entry), since core's
+		// own party() handler also clears the References table, which would be an
+		// unwanted side effect on an ordinary payment that already has references.
+		if (frm.doc.azzir_paid_on_behalf_of_sister && frm.doc.party) frm.events.party(frm);
 	},
 	// Switching Receive/Pay changes which invoice field is even relevant.
 	payment_type(frm) {
