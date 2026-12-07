@@ -235,6 +235,21 @@ def list_customers(company: str | None = None, txt: str | None = None) -> list:
 
 
 @frappe.whitelist()
+def list_modes_of_payment(txt: str | None = None) -> list:
+	"""Mode of Payment options for the Sales Invoice form. Mode of Payment's own
+	DocPerm only grants read to Accounts Manager/User, not Sales roles -- so a
+	plain frappe.get_list would come back empty (and silently) for sales portal
+	users. Raw SQL bypasses that; mode-of-payment names carry nothing sensitive."""
+	like = "%%%s%%" % (txt or "")
+	return frappe.db.sql(
+		"select name from `tabMode of Payment` where name like %(t)s and enabled = 1 "
+		"order by name limit 25",
+		{"t": like},
+		as_dict=True,
+	)
+
+
+@frappe.whitelist()
 def get_customer(name: str) -> dict:
 	"""A customer's editable details for the /sales portal edit form."""
 	if not has_app_permission():

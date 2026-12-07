@@ -32,7 +32,7 @@
           </div>
           <div v-if="doctype === 'Sales Invoice'">
             <label class="mb-1 block text-xs text-gray-500">Mode of Payment <span class="text-red-500">*</span></label>
-            <Combo v-model="modeOfPayment" doctype="Mode of Payment" display="name" placeholder="Select mode of payment" />
+            <Combo v-model="modeOfPayment" doctype="Mode of Payment" display="name" placeholder="Select mode of payment" query-method="azzir_fleet.sales_api.list_modes_of_payment" />
           </div>
         </div>
 
