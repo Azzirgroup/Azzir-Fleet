@@ -35,12 +35,7 @@ def parse_workbook(path_or_stream, sheet=None):
 	item_group, stock_uom}}) preserving row order + the id order. The third dict only
 	gets entries for the (optional) new-item columns, merged from whichever rows for
 	that id actually carry a value."""
-	import openpyxl
-
-	wb = openpyxl.load_workbook(path_or_stream, read_only=True, data_only=True)
-	name = sheet or DEFAULT_SHEET
-	ws = wb[name] if name in wb.sheetnames else wb.worksheets[0]
-	rows = ws.iter_rows(min_row=1, values_only=True)
+	rows = _iter_sheet_rows(path_or_stream, sheet)
 	next(rows, None)  # header
 	groups, order, meta = {}, [], {}
 	for r in rows:
