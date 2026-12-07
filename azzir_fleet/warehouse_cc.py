@@ -402,3 +402,18 @@ def sync_item_cost_centers_to_header(doc, method=None):
 	for row in doc.get("items") or []:
 		if row.meta.has_field("cost_center"):
 			row.cost_center = cc
+
+
+def sync_tax_cost_centers_to_header(doc, method=None):
+	"""Every Taxes and Charges row's Cost Center is forced to match the HEADER Cost
+	Center, on every save -- same rule as sync_item_cost_centers_to_header above. Without
+	this, a blank tax row gets silently defaulted elsewhere (seen live: the company's own
+	HQ Cost Center instead of the invoice's branch), locking branch staff out of the
+	document entirely since cost-centre permission is checked on every such field, not
+	just the header."""
+	cc = doc.get("cost_center")
+	if not cc:
+		return
+	for row in doc.get("taxes") or []:
+		if row.meta.has_field("cost_center"):
+			row.cost_center = cc

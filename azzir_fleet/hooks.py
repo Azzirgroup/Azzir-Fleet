@@ -500,6 +500,9 @@ doc_events = {
 			# Keep every item row's Cost Center forced to match the header, on EVERY
 			# save — not a one-time fill.
 			"azzir_fleet.warehouse_cc.sync_item_cost_centers_to_header",
+			# Same for every Taxes and Charges row — a blank one otherwise gets
+			# defaulted to the company's own Cost Center instead of the invoice's.
+			"azzir_fleet.warehouse_cc.sync_tax_cost_centers_to_header",
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.qty_limits.validate_sales_stock",
