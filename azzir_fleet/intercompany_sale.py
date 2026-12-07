@@ -403,6 +403,7 @@ def _mark_si_paid(si, company: str) -> None:
 		return
 	si.is_pos = 1
 	si.flags.ignore_pos_profile = True
+	si.mode_of_payment = mop
 	si.set("payments", [])
 	si.append("payments", {"mode_of_payment": mop, "amount": total, "account": account})
 	si.flags.ignore_permissions = True
