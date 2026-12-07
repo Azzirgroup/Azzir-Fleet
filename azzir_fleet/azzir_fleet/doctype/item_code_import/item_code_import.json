@@ -22,12 +22,12 @@
   {
    "fieldname": "intro",
    "fieldtype": "HTML",
-   "options": "<p style='color:#666'>Upload a spreadsheet with columns <b>ID</b>, <b>azzir_alias_codes.code</b>, <b>azzir_alias_codes.is_primary</b>, <b>azzir_alias_codes.source</b>, and optionally <b>item_name</b>, <b>item_group</b>, <b>stock_uom</b> (only used when creating new items). Use <b>Dry Run</b> first to preview, then <b>Run Import</b> to apply (runs in the background). For each item its code table is replaced; the item's own code stays Primary so nothing is renamed.</p>"
+   "options": "<p style='color:#666'><b>Replace/Reconcile</b> (alternative codes): columns <b>ID</b>, <b>azzir_alias_codes.code</b>, <b>azzir_alias_codes.is_primary</b>, <b>azzir_alias_codes.source</b>, and optionally <b>item_name</b>, <b>item_group</b>, <b>stock_uom</b> (only used when creating new items). For each item its code table is replaced; the item's own code stays Primary so nothing is renamed.</p><p style='color:#666'><b>Update Fields</b> (the item's own master data, for items that already exist): a sheet with an <b>ID</b>/<b>Part Number</b>/<b>Item Code</b> column plus any of <b>Item Group</b>, <b>Default Unit of Measure</b>, <b>Minimum/Maximum Order Qty</b>, <b>Description</b>, <b>Standard Selling Rate</b>, <b>Supplier</b> — headers are matched by name, any order, blank cells left untouched. Run the codes sheet first to create brand-new items, then this mode to fill in their commercial fields.</p><p style='color:#666'>Use <b>Dry Run</b> first to preview, then <b>Run Import</b> to apply (runs in the background). .csv or .xlsx both work.</p>"
   },
   {
    "fieldname": "spreadsheet",
    "fieldtype": "Attach",
-   "label": "Spreadsheet (.xlsx)",
+   "label": "Spreadsheet (.csv or .xlsx)",
    "reqd": 1
   },
   {
@@ -42,8 +42,8 @@
    "fieldname": "mode",
    "fieldtype": "Select",
    "label": "Mode",
-   "options": "Replace\nReconcile",
-   "description": "Replace: match items by ID (exact code). Reconcile: match by ANY code and rename the item to its Primary code (fixes items that were manually renamed)."
+   "options": "Replace\nReconcile\nUpdate Fields",
+   "description": "Replace: match items by ID (exact code), alternative codes. Reconcile: match by ANY code and rename the item to its Primary code (fixes items that were manually renamed). Update Fields: set Item Group/UOM/Order Qty/Rate/Supplier on items that already exist."
   },
   {
    "default": "0",
@@ -51,7 +51,7 @@
    "fieldtype": "Check",
    "label": "Create Missing Items",
    "description": "Replace mode only. If an ID in the file doesn't match any existing item, create it with that ID as its Item Code instead of skipping it.",
-   "depends_on": "eval:doc.mode != 'Reconcile'"
+   "depends_on": "eval:doc.mode == 'Replace'"
   },
   {
    "fieldname": "default_item_group",
@@ -59,7 +59,7 @@
    "options": "Item Group",
    "label": "Default Item Group",
    "description": "Used for a new item when the file has no item_group column/value for it.",
-   "depends_on": "eval:doc.create_missing_items"
+   "depends_on": "eval:doc.mode == 'Replace' && doc.create_missing_items"
   },
   {
    "fieldname": "default_stock_uom",
@@ -67,7 +67,7 @@
    "options": "UOM",
    "label": "Default Stock UOM",
    "description": "Used for a new item when the file has no stock_uom column/value for it.",
-   "depends_on": "eval:doc.create_missing_items"
+   "depends_on": "eval:doc.mode == 'Replace' && doc.create_missing_items"
   },
   {"fieldname": "column_break_1", "fieldtype": "Column Break"},
   {

@@ -394,6 +394,214 @@ def clean_orphans() -> str:
 	return "Removed %d orphan code rows" % n
 
 
+# --------------------------------------------------------------------------- #
+# "Update Fields" mode — bulk-set an EXISTING item's own master data (Item
+# Group, UOM, Min/Max Order Qty, Standard Selling Rate, Supplier). This is the
+# companion to the alias-codes import above, not a replacement for it: run the
+# codes sheet through Replace mode first (creating any brand-new items), then
+# run the item's own commercial fields through this mode.
+# --------------------------------------------------------------------------- #
+FIELDS_HEADER_MAP = {
+	"id": "id", "part number": "id", "item code": "id",
+	"item group": "item_group",
+	"default unit of measure": "stock_uom", "uom": "stock_uom", "stock uom": "stock_uom",
+	"minimum order qty": "min_order_qty", "min order qty": "min_order_qty",
+	"maximum order qty": "max_order_qty", "max order qty": "max_order_qty",
+	"description": "item_name", "item name": "item_name",
+	"standard selling rate": "standard_rate", "standard rate": "standard_rate",
+	"supplier (item supplier)": "supplier", "supplier": "supplier",
+}
+
+
+def _clean_number(value):
+	"""' 12,000.00 ' -> 12000.0. Blank/None -> None (so it's left untouched,
+	never zeroed out by an empty cell)."""
+	if value is None:
+		return None
+	if isinstance(value, (int, float)):
+		return float(value)
+	s = str(value).replace(",", "").strip()
+	if not s:
+		return None
+	try:
+		return float(s)
+	except ValueError:
+		return None
+
+
+def _iter_sheet_rows(path, sheet=None):
+	"""Yield raw rows (header first) from either a .csv or an .xlsx file."""
+	if str(path).lower().endswith(".csv"):
+		import csv as csv_module
+
+		with open(path, newline="", encoding="utf-8-sig") as f:
+			yield from csv_module.reader(f)
+		return
+	import openpyxl
+
+	wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+	name = sheet or DEFAULT_SHEET
+	ws = wb[name] if name in wb.sheetnames else wb.worksheets[0]
+	yield from ws.iter_rows(min_row=1, values_only=True)
+
+
+def parse_fields_workbook(path, sheet=None):
+	"""(order, fields) where fields = {item_id: {fieldname: value}}, matched by
+	header name (case-insensitive, see FIELDS_HEADER_MAP) rather than fixed
+	column position -- this reads the user's own CSV/XLSX headers as-is."""
+	rows = _iter_sheet_rows(path, sheet)
+	header = next(rows, None)
+	if not header:
+		return [], {}
+	columns = [FIELDS_HEADER_MAP.get(str(h or "").strip().lower()) for h in header]
+	if "id" not in columns:
+		frappe.throw(frappe._(
+			"No ID / Part Number / Item Code column found in the header row."
+		))
+
+	order, fields = [], {}
+	for r in rows:
+		if not r:
+			continue
+		row = {columns[i]: r[i] for i in range(min(len(r), len(columns))) if columns[i]}
+		item_id = str(row.get("id") or "").strip()
+		if not item_id:
+			continue
+		if item_id not in fields:
+			order.append(item_id)
+		f = fields.setdefault(item_id, {})
+		for key in ("item_group", "stock_uom", "item_name", "supplier"):
+			v = row.get(key)
+			if v not in (None, ""):
+				f[key] = str(v).strip()
+		for key in ("min_order_qty", "max_order_qty", "standard_rate"):
+			v = _clean_number(row.get(key))
+			if v is not None:
+				f[key] = v
+	return order, fields
+
+
+def build_fields_plan(order, fields):
+	"""(valid_ids, invalid, missing) -- invalid = [(id, reason), ...] for an
+	existing item whose row names an Item Group/UOM/Supplier that doesn't
+	exist; missing = ids with no matching Item at all (this mode never creates
+	new items -- run the alias-codes import in Replace mode for that first)."""
+	item_names = set(frappe.db.sql_list("select name from `tabItem`"))
+	valid, invalid, missing = [], [], []
+	for item_id in order:
+		if item_id not in item_names:
+			missing.append(item_id)
+			continue
+		f = fields.get(item_id, {})
+		bad = None
+		if f.get("item_group") and not frappe.db.exists("Item Group", f["item_group"]):
+			bad = "Item Group '%s' does not exist" % f["item_group"]
+		elif f.get("stock_uom") and not frappe.db.exists("UOM", f["stock_uom"]):
+			bad = "UOM '%s' does not exist" % f["stock_uom"]
+		elif f.get("supplier") and not frappe.db.exists("Supplier", f["supplier"]):
+			bad = "Supplier '%s' does not exist" % f["supplier"]
+		if bad:
+			invalid.append((item_id, bad))
+		else:
+			valid.append(item_id)
+	return valid, invalid, missing
+
+
+def _default_selling_price_list():
+	return (
+		frappe.get_single_value("Selling Settings", "selling_price_list")
+		or frappe.db.get_value("Price List", frappe._("Standard Selling"))
+	)
+
+
+def _upsert_item_price(item_code, stock_uom, rate):
+	"""Item.on_update() only syncs an existing Item Price's name/description, never
+	its rate -- so a Standard Selling Rate change on an EXISTING item needs its
+	Item Price row updated by hand, same price list Item.add_price() would use
+	for a brand new one."""
+	price_list = _default_selling_price_list()
+	if not price_list:
+		return
+	existing = frappe.db.get_value(
+		"Item Price", {"item_code": item_code, "price_list": price_list}, "name"
+	)
+	if existing:
+		frappe.db.set_value("Item Price", existing, "price_list_rate", rate)
+	else:
+		import erpnext
+
+		frappe.get_doc({
+			"doctype": "Item Price",
+			"price_list": price_list,
+			"item_code": item_code,
+			"uom": stock_uom,
+			"currency": erpnext.get_default_currency(),
+			"price_list_rate": rate,
+		}).insert(ignore_permissions=True)
+
+
+def apply_fields_plan(valid_ids, fields, progress=None):
+	"""Update each existing item's own master data. One ORM save per item (so
+	Item's own validation/hooks run) -- a bad row (e.g. a UOM change blocked by
+	existing stock) is skipped and reported, never aborts the rest."""
+	applied, failed = [], []
+	for n, item_id in enumerate(valid_ids, start=1):
+		f = fields.get(item_id, {})
+		try:
+			doc = frappe.get_doc("Item", item_id)
+			if f.get("item_group"):
+				doc.item_group = f["item_group"]
+			if f.get("stock_uom"):
+				doc.stock_uom = f["stock_uom"]
+			if f.get("item_name"):
+				doc.item_name = f["item_name"]
+				doc.description = f["item_name"]
+			if "min_order_qty" in f:
+				doc.min_order_qty = f["min_order_qty"]
+			if "max_order_qty" in f:
+				doc.max_order_qty = f["max_order_qty"]
+			if "standard_rate" in f:
+				doc.standard_rate = f["standard_rate"]
+			if f.get("supplier"):
+				doc.set("supplier_items", [])
+				doc.append("supplier_items", {"supplier": f["supplier"]})
+			doc.save(ignore_permissions=True)
+			if "standard_rate" in f:
+				_upsert_item_price(item_id, doc.stock_uom, f["standard_rate"])
+			frappe.db.commit()
+			applied.append(item_id)
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title="item fields import: " + item_id)
+			failed.append((item_id, "failed to save (see Error Log)"))
+		if progress and n % 50 == 0:
+			progress("updated %d/%d items" % (n, len(valid_ids)))
+	return applied, failed
+
+
+def summarize_fields(valid_ids, invalid, missing, applied=None, failed=None):
+	lines = [
+		"Rows in file:      %d" % (len(valid_ids) + len(invalid) + len(missing)),
+		"Existing items:    %d" % len(valid_ids),
+		"Missing items:     %d  (no matching Item -- run the codes import first)" % len(missing),
+		"Invalid rows:      %d  (bad Item Group / UOM / Supplier)" % len(invalid),
+	]
+	if applied is not None:
+		lines.append("Updated:           %d" % len(applied))
+	if failed:
+		lines.append("Failed to save:    %d  (see Error Log)" % len(failed))
+	if missing:
+		lines.append("\nMissing (first 20):")
+		lines += ["  - %s" % m for m in missing[:20]]
+	if invalid:
+		lines.append("\nInvalid (first 20):")
+		lines += ["  - %s : %s" % r for r in invalid[:20]]
+	if failed:
+		lines.append("\nFailed (first 20):")
+		lines += ["  - %s : %s" % r for r in failed[:20]]
+	return "\n".join(lines)
+
+
 def apply_reconcile(code_tables, renames, progress=None):
 	"""Rename items to their primary code, then rebuild every target's code table.
 	Deadlock-resilient: commits after EACH rename (releasing locks immediately),
@@ -668,13 +876,62 @@ def _plan(groups, order, mode, meta=None, dry_run=False, progress=None):
 	return stats
 
 
+def _save_fields_report(missing, invalid, failed=None):
+	"""Attach a CSV of everything NOT updated by the Update Fields mode."""
+	import csv
+	import io
+
+	buf = io.StringIO()
+	w = csv.writer(buf)
+	w.writerow(["type", "item_id", "reason"])
+	for m in missing:
+		w.writerow(["missing", m, "no item with this ID on this site"])
+	for item_id, reason in invalid:
+		w.writerow(["invalid", item_id, reason])
+	for item_id, reason in (failed or []):
+		w.writerow(["failed", item_id, reason])
+	for old in frappe.get_all(
+		"File",
+		filters={
+			"attached_to_doctype": "Item Code Import",
+			"attached_to_name": "Item Code Import",
+			"file_name": ("like", "item_code_not_updated%"),
+		},
+		pluck="name",
+	):
+		frappe.delete_doc("File", old, force=1, ignore_permissions=True)
+	f = frappe.get_doc({
+		"doctype": "File",
+		"file_name": "item_code_not_updated.csv",
+		"is_private": 1,
+		"content": buf.getvalue().encode("utf-8"),
+		"attached_to_doctype": "Item Code Import",
+		"attached_to_name": "Item Code Import",
+	}).insert(ignore_permissions=True)
+	return f.file_url
+
+
 @frappe.whitelist()
 def preview(file_url: str, sheet: str | None = None, mode: str | None = None) -> str:
 	"""Dry run: parse + plan, attach a full CSV of what won't be updated, return a
 	summary. Writes no item data — "Create Missing Items" is only VALIDATED here
 	(Item Group / UOM exist), never actually inserted."""
+	mode = mode or "replace"
+	if mode == "update fields":
+		order, fields = parse_fields_workbook(_file_path(file_url), sheet)
+		valid_ids, invalid, missing = build_fields_plan(order, fields)
+		summary = summarize_fields(valid_ids, invalid, missing)
+		report_url = _save_fields_report(missing, invalid)
+		frappe.db.set_single_value("Item Code Import", "result", summary)
+		frappe.db.set_single_value("Item Code Import", "report", report_url)
+		frappe.db.set_single_value(
+			"Item Code Import", "status",
+			"Dry run: %d to update, %d skipped" % (len(valid_ids), len(invalid) + len(missing)),
+		)
+		return summary
+
 	groups, order, meta = parse_workbook(_file_path(file_url), sheet)
-	stats = _plan(groups, order, mode or "replace", meta, dry_run=True)
+	stats = _plan(groups, order, mode, meta, dry_run=True)
 	summary = summarize(stats)
 	report_url = _save_report(stats)
 	skipped = skipped_count(stats)
@@ -711,11 +968,31 @@ def background_run(file_url, sheet=None, mode=None, user=None):
 		frappe.db.set_single_value("Item Code Import", "status", "Running: " + msg)
 		frappe.db.commit()
 
+	mode = mode or "replace"
 	try:
 		frappe.db.set_single_value("Item Code Import", "status", "Running: reading file...")
 		frappe.db.commit()
+		if mode == "update fields":
+			order, fields = parse_fields_workbook(_file_path(file_url), sheet)
+			valid_ids, invalid, missing = build_fields_plan(order, fields)
+			applied, failed = apply_fields_plan(valid_ids, fields, progress=_progress)
+			summary = summarize_fields(valid_ids, invalid, missing, applied, failed)
+			report_url = _save_fields_report(missing, invalid, failed)
+			summary += "\n\nFull list of skipped rows is in the attached CSV."
+			frappe.db.set_single_value("Item Code Import", "report", report_url)
+			frappe.db.set_single_value("Item Code Import", "result", summary)
+			frappe.db.set_single_value("Item Code Import", "status", "Completed: %d items updated" % len(applied))
+			frappe.db.commit()
+			if user:
+				frappe.publish_realtime(
+					"msgprint",
+					{"message": frappe._("Item fields import complete: %d items.") % len(applied), "title": "Done"},
+					user=user,
+				)
+			return
+
 		groups, order, meta = parse_workbook(_file_path(file_url), sheet)
-		if (mode or "replace") == "reconcile":
+		if mode == "reconcile":
 			code_tables, renames, stats = build_reconcile_plan(groups, order)
 			applied = apply_reconcile(code_tables, renames, progress=_progress)
 		else:

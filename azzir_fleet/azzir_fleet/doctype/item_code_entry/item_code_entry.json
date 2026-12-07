@@ -37,7 +37,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Source",
-   "options": "Manual\nRename\nInitial",
+   "options": "Manual\nRename\nInitial\nPrimary",
    "read_only": 1
   },
   {
