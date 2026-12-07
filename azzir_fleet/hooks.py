@@ -218,6 +218,9 @@ fixtures = [
 					"Company-azzir_auto_buy_for_sister",
 					# Cost Center opt-out of the warehouse_cc.py lock for Stock Entry.
 					"Cost Center-azzir_permit_stock_entry",
+					# Mandatory Mode of Payment on Sales Invoice (no core field) so it
+					# auto-fills the Payment Entry made from it.
+					"Sales Invoice-mode_of_payment",
 				],
 			]
 		],
@@ -254,6 +257,11 @@ fixtures = [
 					"Stock Entry-from_warehouse-hidden",
 					"Stock Entry-to_warehouse-hidden",
 					"Stock Entry Detail-main-field_order",
+					# Mandatory Mode of Payment on Purchase Invoice: moved out of the
+					# is_paid-only "Payments" section and made required, so it
+					# auto-fills the Payment Entry made from it.
+					"Purchase Invoice-mode_of_payment-reqd",
+					"Purchase Invoice-main-field_order",
 				],
 			]
 		],
