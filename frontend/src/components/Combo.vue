@@ -6,7 +6,6 @@
       class="w-full rounded-md border px-3 py-2 text-sm"
       @focus="onFocus"
       @input="onInput"
-      @blur="onBlur"
     />
     <div v-if="open" class="absolute z-30 mt-1 max-h-60 w-full min-w-[14rem] overflow-y-auto rounded-md border bg-white shadow-lg">
       <div v-if="loading" class="px-3 py-2 text-sm text-gray-400">Loading…</div>
@@ -86,22 +85,6 @@ function pick(o) {
   emit('picked', o) // full record, so callers can autofill related fields (e.g. customer_name)
   label.value = o[props.display] || o.name
   open.value = false
-}
-function onBlur() {
-  // Typing text that happens to match an option is NOT the same as picking it --
-  // pick() is only called on mousedown of a dropdown row. If the field loses focus
-  // with nothing actually picked, either auto-commit an exact text match (typed the
-  // full name and tabbed/clicked away) or revert the box to the real bound value, so
-  // it never shows text that was never actually selected.
-  setTimeout(() => {
-    if (!open.value) return
-    open.value = false
-    const q = query.value.trim().toLowerCase()
-    if (!q) return
-    const match = options.value.find((o) => String(o[props.display] || o.name).toLowerCase() === q)
-    if (match) pick(match)
-    else query.value = ''
-  }, 150)
 }
 function onDocClick(e) {
   if (root.value && !root.value.contains(e.target)) open.value = false

@@ -31,8 +31,11 @@
             <input v-model="docDate" type="date" class="w-full rounded-md border px-3 py-2 text-sm" />
           </div>
           <div v-if="doctype === 'Sales Invoice'">
-            <label class="mb-1 block text-xs text-gray-500">Mode of Payment <span class="text-red-500">*</span></label>
-            <Combo v-model="modeOfPayment" doctype="Mode of Payment" display="name" placeholder="Select mode of payment" query-method="azzir_fleet.sales_api.list_modes_of_payment" />
+            <label class="mb-1 block text-xs text-gray-500">Payment Type</label>
+            <select v-model="paymentType" class="w-full rounded-md border px-3 py-2 text-sm">
+              <option value="Cash">Cash</option>
+              <option value="Credit">Credit</option>
+            </select>
           </div>
         </div>
 
@@ -225,7 +228,7 @@ const defaultAllWh = ref('') // company's Default All Warehouse (auto-fills + lo
 const applyVat = ref(true) // Apply VAT (default on); untick to drop VAT from the doc
 const hidePartNo = ref(false) // Hide Part Numbers on the printout
 const comments = ref('') // free-text document comments (azzir_comments)
-const modeOfPayment = ref('') // Sales Invoice only; mandatory, auto-fills the eventual Payment Entry
+const paymentType = ref('Cash') // Sales Invoice only; Cash/Credit -> picks the matching Payment Terms Template
 
 // Editable document date. Sales Invoice / Delivery Note use posting_date; Quotation
 // uses transaction_date. Defaults to today; the user can back- or post-date the doc.
@@ -289,7 +292,7 @@ onMounted(async () => {
     applyVat.value = props.edit.azzir_apply_vat === 0 ? false : true
     hidePartNo.value = !!props.edit.azzir_hide_part_no
     comments.value = props.edit.azzir_comments || ''
-    modeOfPayment.value = props.edit.mode_of_payment || ''
+    paymentType.value = props.edit.payment_type || 'Cash'
     docDate.value = props.edit[dateField.value] || today()
     customer.value = props.edit.party_name || props.edit.customer || ''
     customerName.value = props.edit.customer_name || ''
@@ -421,7 +424,6 @@ async function save(submit) {
   if (busy.value) return
   msg.value = ''
   if (!customer.value) { err.value = true; msg.value = 'Pick a customer.'; return }
-  if (props.doctype === 'Sales Invoice' && !modeOfPayment.value) { err.value = true; msg.value = 'Pick a mode of payment.'; return }
   const sister = sisterDoctype(props.doctype) && canBuySister.value
   const items = rows.value.filter((r) => r.item_code).map((r) => {
     const it = { item_code: r.item_code, qty: r.qty || 1, rate: r.rate || 0, price_list_rate: r.price_list_rate || undefined, description: r.description || undefined, warehouse: r.warehouse || undefined }
@@ -454,12 +456,12 @@ async function save(submit) {
       }
     }
     let saved
-    const modeOfPaymentField = props.doctype === 'Sales Invoice' ? { mode_of_payment: modeOfPayment.value || undefined } : {}
+    const paymentTypeField = props.doctype === 'Sales Invoice' ? { payment_type: paymentType.value } : {}
     if (base.value) {
-      const d = { ...base.value, company: company.value, customer_name: customerName.value || undefined, items, azzir_apply_vat: applyVat.value ? 1 : 0, azzir_hide_part_no: hidePartNo.value ? 1 : 0, azzir_comments: comments.value || undefined, ...dateFields, ...modeOfPaymentField }
+      const d = { ...base.value, company: company.value, customer_name: customerName.value || undefined, items, azzir_apply_vat: applyVat.value ? 1 : 0, azzir_hide_part_no: hidePartNo.value ? 1 : 0, azzir_comments: comments.value || undefined, ...dateFields, ...paymentTypeField }
       saved = await saveDoc(d)
     } else {
-      const d = { doctype: props.doctype, company: company.value, customer_name: customerName.value || undefined, items, azzir_apply_vat: applyVat.value ? 1 : 0, azzir_hide_part_no: hidePartNo.value ? 1 : 0, azzir_comments: comments.value || undefined, ...dateFields, ...modeOfPaymentField }
+      const d = { doctype: props.doctype, company: company.value, customer_name: customerName.value || undefined, items, azzir_apply_vat: applyVat.value ? 1 : 0, azzir_hide_part_no: hidePartNo.value ? 1 : 0, azzir_comments: comments.value || undefined, ...dateFields, ...paymentTypeField }
       if (props.doctype === 'Quotation') { d.quotation_to = 'Customer'; d.party_name = customer.value }
       else d.customer = customer.value
       // Keep the link to the source quotation so the invoice inherits its approval

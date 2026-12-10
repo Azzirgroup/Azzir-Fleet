@@ -44,7 +44,7 @@
         <div><div class="text-xs text-gray-500">Date</div><div>{{ doc.transaction_date || doc.posting_date }}</div></div>
         <div><div class="text-xs text-gray-500">Company</div><div>{{ doc.company }}</div></div>
         <div><div class="text-xs text-gray-500">Grand Total</div><div class="font-semibold">{{ fmt(doc.grand_total, doc.currency) }}</div></div>
-        <div v-if="doctype === 'Sales Invoice'"><div class="text-xs text-gray-500">Mode of Payment</div><div>{{ doc.mode_of_payment || '—' }}</div></div>
+        <div v-if="doctype === 'Sales Invoice'"><div class="text-xs text-gray-500">Payment Type</div><div>{{ doc.payment_type || '—' }}</div></div>
       </div>
 
       <div class="overflow-x-auto rounded-lg border bg-white">

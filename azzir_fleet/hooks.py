@@ -218,9 +218,9 @@ fixtures = [
 					"Company-azzir_auto_buy_for_sister",
 					# Cost Center opt-out of the warehouse_cc.py lock for Stock Entry.
 					"Cost Center-azzir_permit_stock_entry",
-					# Mandatory Mode of Payment on Sales Invoice (no core field) so it
-					# auto-fills the Payment Entry made from it.
-					"Sales Invoice-mode_of_payment",
+					# Payment Type (Cash/Credit) on Sales Invoice -> auto-picks the
+					# matching Payment Terms Template (due date).
+					"Sales Invoice-payment_type",
 				],
 			]
 		],
@@ -257,11 +257,6 @@ fixtures = [
 					"Stock Entry-from_warehouse-hidden",
 					"Stock Entry-to_warehouse-hidden",
 					"Stock Entry Detail-main-field_order",
-					# Mandatory Mode of Payment on Purchase Invoice: moved out of the
-					# is_paid-only "Payments" section and made required, so it
-					# auto-fills the Payment Entry made from it.
-					"Purchase Invoice-mode_of_payment-reqd",
-					"Purchase Invoice-main-field_order",
 				],
 			]
 		],
@@ -491,7 +486,12 @@ doc_events = {
 	},
 	"Sales Invoice": {
 		"before_insert": "azzir_fleet.sales_invoice.set_naming_series_by_company",
-		"before_validate": "azzir_fleet.customer_name.capture_override",
+		"before_validate": [
+			"azzir_fleet.customer_name.capture_override",
+			# Payment Type (Cash/Credit) -> matching Payment Terms Template, before
+			# ERPNext's own validate() builds the Payment Schedule from it.
+			"azzir_fleet.payment_type.set_payment_terms_from_type",
+		],
 		"validate": [
 			"azzir_fleet.warehouse_cc.enforce_warehouse_selection",
 			# Auto buy-from-sister (only at submit): if a line's warehouse is short and

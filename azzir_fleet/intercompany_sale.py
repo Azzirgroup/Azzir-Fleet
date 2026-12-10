@@ -392,18 +392,6 @@ def _settlement(company: str) -> tuple:
 	return (mop, account) if (mop and account) else (None, None)
 
 
-def _any_mode_of_payment() -> str | None:
-	"""A Mode of Payment to satisfy the mandatory field on an auto-created
-	intercompany invoice -- independent of whether `_settlement()` finds a usable
-	cash/bank account for the company. `_settlement()` deliberately leaves an
-	invoice unpaid-but-valid when there's no such account (a normal intercompany
-	receivable/payable); Mode of Payment being unconditionally mandatory on Sales
-	Invoice / Purchase Invoice must not block that on-purpose outcome."""
-	if frappe.db.exists("Mode of Payment", "Cash"):
-		return "Cash"
-	return frappe.db.get_value("Mode of Payment", {"enabled": 1}, "name")
-
-
 def _mark_si_paid(si, company: str) -> None:
 	"""Mark a (just-inserted, draft) Sales Invoice fully paid via its POS payment,
 	so it submits as Paid (outstanding 0). No-op if the company has no cash account.
@@ -415,7 +403,6 @@ def _mark_si_paid(si, company: str) -> None:
 		return
 	si.is_pos = 1
 	si.flags.ignore_pos_profile = True
-	si.mode_of_payment = mop
 	si.set("payments", [])
 	si.append("payments", {"mode_of_payment": mop, "amount": total, "account": account})
 	si.flags.ignore_permissions = True
@@ -605,8 +592,6 @@ def _build_one_transfer(doc, corporate, sister, rows, ic_price_list, factor, cor
 	sister_si = _dn_to_si(dn.name)
 	if sister_si.meta.has_field("azzir_apply_vat"):
 		sister_si.azzir_apply_vat = 0  # intercompany transfer — no VAT
-	if sister_si.meta.has_field("mode_of_payment"):
-		sister_si.mode_of_payment = _any_mode_of_payment()
 	_force_cost_center(sister_si, sister_cc)
 	sister_si.flags.ignore_permissions = True
 	sister_si.insert()
@@ -627,8 +612,6 @@ def _build_one_transfer(doc, corporate, sister, rows, ic_price_list, factor, cor
 	pi_items = pi.get("items") or []
 	for idx, pir in enumerate(pi_items):
 		pir.warehouse = landing or (receiving[idx] if idx < len(receiving) else receiving[-1])
-	if pi.meta.has_field("mode_of_payment") and not pi.get("mode_of_payment"):
-		pi.mode_of_payment = _any_mode_of_payment()
 	_force_cost_center(pi, corporate_cc)
 	pi.flags.azzir_intercompany_priced = True
 	pi.flags.ignore_permissions = True
