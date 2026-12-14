@@ -53,26 +53,32 @@ frappe.listview_settings["Sales Invoice"] = frappe.listview_settings["Sales Invo
 		sync();
 	}
 
-	// Only "List Settings Manager" may reorder/hide columns via "List Settings" --
-	// core Frappe otherwise exposes that menu item to any System Manager. Gated on
-	// a dedicated role (not System Manager itself) so it can be handed to a couple
-	// of trusted staff without making them System Managers, while a System Manager
-	// who lacks the role no longer sees it either.
+	// Only "List Settings Manager" may reorder/hide columns via "List Settings"
+	// (core Frappe calls this "Settings - {doctype}" in newer versions) -- core
+	// otherwise exposes that menu item to any System Manager, and Administrator
+	// implicitly holds EVERY role Frappe has (frappe.get_roles special-cases it),
+	// so Administrator is blocked by name, not just by missing the role.
+	//
+	// This MUST patch the ListView prototype's get_menu_items at script-load time,
+	// not inside settings.onload: the menu array is built during the list view's
+	// constructor/setup (this.menu_items = this.menu_items.concat(this.get_menu_items())),
+	// which runs well BEFORE settings.onload ever fires -- patching from onload is
+	// too late to affect the already-built menu.
 	const LIST_SETTINGS_ROLE = "List Settings Manager";
-	function restrict_list_settings(listview) {
-		// The Administrator account implicitly holds EVERY role Frappe has
-		// (frappe.get_roles special-cases it), so role membership alone can never
-		// exclude it -- block it by name too.
-		if (frappe.session.user === "Administrator" || !frappe.user.has_role(LIST_SETTINGS_ROLE)) {
-			// Suppress core's own System-Manager-gated "List Settings" menu item.
-			listview.get_view_settings = () => null;
-			return;
-		}
-		if (!frappe.user.has_role("System Manager")) {
-			// Core only ever calls get_view_settings() for a System Manager, so a
-			// role-holder who isn't one needs the menu item added directly.
-			listview.page.add_menu_item(__("List Settings"), () => listview.show_list_settings(), true);
-		}
+	const ListView = frappe.views && frappe.views.ListView;
+	if (ListView && !ListView.prototype.__azzir_list_settings_patched) {
+		const original_get_menu_items = ListView.prototype.get_menu_items;
+		ListView.prototype.get_menu_items = function () {
+			const items = (original_get_menu_items ? original_get_menu_items.call(this) : []) || [];
+			if (this.doctype !== "Sales Invoice" || !this.get_view_settings) return items;
+			const allowed = frappe.session.user !== "Administrator" && frappe.user.has_role(LIST_SETTINGS_ROLE);
+			if (allowed) return items;
+			// Drop whichever entry get_view_settings() would have produced -- matched
+			// by label (not position/reference) so this survives core renaming it.
+			const blocked = this.get_view_settings();
+			return items.filter((item) => !(blocked && item && item.label === blocked.label));
+		};
+		ListView.prototype.__azzir_list_settings_patched = true;
 	}
 
 	// Chain, don't clobber -- erpnext core's own sales_invoice_list.js already sets
@@ -82,7 +88,6 @@ frappe.listview_settings["Sales Invoice"] = frappe.listview_settings["Sales Invo
 	s.onload = function (listview) {
 		if (existing_onload) existing_onload(listview);
 		wire_mutual_exclusion(listview);
-		restrict_list_settings(listview);
 	};
 	const existing_refresh = s.refresh;
 	s.refresh = function (listview) {
