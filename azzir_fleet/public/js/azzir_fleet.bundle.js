@@ -14,3 +14,4 @@ import "./azzir_purchase";
 import "./azzir_vat";
 import "./azzir_tax";
 import "./azzir_whatsapp_approve";
+import "./azzir_list_settings_restriction";

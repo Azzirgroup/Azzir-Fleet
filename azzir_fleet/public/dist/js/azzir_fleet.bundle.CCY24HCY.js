@@ -712,5 +712,34 @@
       }
     });
   });
+
+  // ../azzir_fleet/azzir_fleet/public/js/azzir_list_settings_restriction.js
+  (function() {
+    const LIST_SETTINGS_ROLE = "List Settings Manager";
+    const RESTRICTED_DOCTYPES = /* @__PURE__ */ new Set([
+      "Sales Order",
+      "Delivery Note",
+      "Sales Invoice",
+      "Purchase Order",
+      "Purchase Receipt",
+      "Purchase Invoice",
+      "Stock Entry"
+    ]);
+    const ListView = frappe.views && frappe.views.ListView;
+    if (!ListView || ListView.prototype.__azzir_list_settings_patched)
+      return;
+    const original_get_menu_items = ListView.prototype.get_menu_items;
+    ListView.prototype.get_menu_items = function() {
+      const items = (original_get_menu_items ? original_get_menu_items.call(this) : []) || [];
+      if (!RESTRICTED_DOCTYPES.has(this.doctype) || !this.get_view_settings)
+        return items;
+      const allowed = frappe.session.user !== "Administrator" && frappe.user.has_role(LIST_SETTINGS_ROLE);
+      if (allowed)
+        return items;
+      const blocked = this.get_view_settings();
+      return items.filter((item) => !(blocked && item && item.label === blocked.label));
+    };
+    ListView.prototype.__azzir_list_settings_patched = true;
+  })();
 })();
-//# sourceMappingURL=azzir_fleet.bundle.66X64545.js.map
+//# sourceMappingURL=azzir_fleet.bundle.CCY24HCY.js.map
