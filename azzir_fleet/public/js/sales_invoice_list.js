@@ -60,7 +60,10 @@ frappe.listview_settings["Sales Invoice"] = frappe.listview_settings["Sales Invo
 	// who lacks the role no longer sees it either.
 	const LIST_SETTINGS_ROLE = "List Settings Manager";
 	function restrict_list_settings(listview) {
-		if (!frappe.user.has_role(LIST_SETTINGS_ROLE)) {
+		// The Administrator account implicitly holds EVERY role Frappe has
+		// (frappe.get_roles special-cases it), so role membership alone can never
+		// exclude it -- block it by name too.
+		if (frappe.session.user === "Administrator" || !frappe.user.has_role(LIST_SETTINGS_ROLE)) {
 			// Suppress core's own System-Manager-gated "List Settings" menu item.
 			listview.get_view_settings = () => null;
 			return;
