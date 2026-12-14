@@ -53,6 +53,25 @@ frappe.listview_settings["Sales Invoice"] = frappe.listview_settings["Sales Invo
 		sync();
 	}
 
+	// Only "List Settings Manager" may reorder/hide columns via "List Settings" --
+	// core Frappe otherwise exposes that menu item to any System Manager. Gated on
+	// a dedicated role (not System Manager itself) so it can be handed to a couple
+	// of trusted staff without making them System Managers, while a System Manager
+	// who lacks the role no longer sees it either.
+	const LIST_SETTINGS_ROLE = "List Settings Manager";
+	function restrict_list_settings(listview) {
+		if (!frappe.user.has_role(LIST_SETTINGS_ROLE)) {
+			// Suppress core's own System-Manager-gated "List Settings" menu item.
+			listview.get_view_settings = () => null;
+			return;
+		}
+		if (!frappe.user.has_role("System Manager")) {
+			// Core only ever calls get_view_settings() for a System Manager, so a
+			// role-holder who isn't one needs the menu item added directly.
+			listview.page.add_menu_item(__("List Settings"), () => listview.show_list_settings(), true);
+		}
+	}
+
 	// Chain, don't clobber -- erpnext core's own sales_invoice_list.js already sets
 	// onload (adds the "Delivery Note" / "Payment" bulk-action buttons); whichever
 	// of the two files loads second would otherwise wipe the other's onload out.
@@ -60,6 +79,7 @@ frappe.listview_settings["Sales Invoice"] = frappe.listview_settings["Sales Invo
 	s.onload = function (listview) {
 		if (existing_onload) existing_onload(listview);
 		wire_mutual_exclusion(listview);
+		restrict_list_settings(listview);
 	};
 	const existing_refresh = s.refresh;
 	s.refresh = function (listview) {
