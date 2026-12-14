@@ -2219,7 +2219,10 @@ _PROFORMA_TEMPLATE = """
 		</thead>
 		<tbody>
 			{% for row in doc.items %}
-			{% set alt = row.get("azzir_old_code") or get_item_previous_code(row.item_code) %}
+			{# Only the exact old code the user actually typed to find this item -- not
+			   just any alias the item has ever had -- so the real code doesn't get a
+			   stray old-code suffix next to it. #}
+			{% set alt = row.get("azzir_old_code") %}
 			<tr style="border-bottom:1px solid #ddd;">
 				<td style="padding:5px;">{{ loop.index }}</td>
 				{% if not hide_part_no %}<td style="padding:5px;">{{ row.item_code }}</td>{% endif %}
