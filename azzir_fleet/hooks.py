@@ -442,6 +442,7 @@ doc_events = {
 			"azzir_fleet.intercompany_sale.set_landing_warehouse",
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
+			"azzir_fleet.discount_limits.validate_discount",
 			"azzir_fleet.quotation.set_quotation_validity",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
@@ -460,6 +461,7 @@ doc_events = {
 	"Sales Order": {
 		"validate": [
 			"azzir_fleet.qty_limits.validate_selling",
+			"azzir_fleet.discount_limits.validate_discount",
 			"azzir_fleet.vat.apply_vat_option",
 		],
 	},
@@ -514,6 +516,7 @@ doc_events = {
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.qty_limits.validate_sales_stock",
+			"azzir_fleet.discount_limits.validate_discount",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
 			"azzir_fleet.below_cost.set_previous_price",
@@ -540,7 +543,12 @@ doc_events = {
 		# Sent-for-approval -> WhatsApp the approval recipients (desk + /sales).
 		"on_update": "azzir_fleet.approval_notify.notify_pending_approval",
 	},
-	"POS Invoice": {"validate": "azzir_fleet.qty_limits.validate_selling"},
+	"POS Invoice": {
+		"validate": [
+			"azzir_fleet.qty_limits.validate_selling",
+			"azzir_fleet.discount_limits.validate_discount",
+		],
+	},
 	# Paid On Behalf Of Sister Company: redirect the cash to the Intercompany Clearing
 	# Account, then settle the sister's real invoice with a Journal Entry on submit.
 	"Payment Entry": {

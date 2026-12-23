@@ -1,0 +1,6 @@
+ID,azzir_alias_codes.code,azzir_alias_codes.is_primary,azzir_alias_codes.source,item_name,item_group,stock_uom
+1R0750,1R0750,1,,,,
+1R0750,1R1740,0,Manual,,,
+1R0750,1R-1740,0,Manual,,,
+505-4097,505-4097,1,,FUEL FILTER ASSY,Spare Parts,Nos
+505-4097,505-4096-OLD,0,Manual,,,
