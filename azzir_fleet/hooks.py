@@ -142,6 +142,25 @@ after_migrate = "azzir_fleet.setup.after_migrate"
 # reliably (imported on every migrate) instead of being created by runtime code.
 fixtures = [
 	{
+		# Discount-limit approval gate: extends the existing Below Cost workflows
+		# (Quotation / Sales Invoice) with a Discount Approver role + condition,
+		# and ships two new workflows for Sales Order / POS Invoice. Shipped as
+		# data so a fresh/live site gets the same workflow definitions on migrate.
+		"dt": "Workflow",
+		"filters": [
+			[
+				"name",
+				"in",
+				[
+					"Quotation Below Cost Approval",
+					"Sales Below Cost Approval",
+					"Sales Order Discount Approval",
+					"POS Invoice Discount Approval",
+				],
+			]
+		],
+	},
+	{
 		# Buy-from-sister custom fields shipped as data (JSON) so they deploy
 		# reliably on every site — the runtime create_custom_fields step could
 		# silently skip a doctype's batch, leaving the Supply Company / Supply
@@ -221,6 +240,12 @@ fixtures = [
 					# Payment Type (Cash/Credit) on Sales Invoice -> auto-picks the
 					# matching Payment Terms Template (due date).
 					"Sales Invoice-payment_type",
+					# Discount-exceeds-limit flag (discount_limits.py), drives the
+					# Below Cost / Discount Approval Workflow's Request Approval gate.
+					"Quotation-azzir_discount_exceeds_limit",
+					"Sales Order-azzir_discount_exceeds_limit",
+					"Sales Invoice-azzir_discount_exceeds_limit",
+					"POS Invoice-azzir_discount_exceeds_limit",
 				],
 			]
 		],
@@ -442,13 +467,14 @@ doc_events = {
 			"azzir_fleet.intercompany_sale.set_landing_warehouse",
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
-			"azzir_fleet.discount_limits.validate_discount",
+			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
 			"azzir_fleet.quotation.set_quotation_validity",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
 			"azzir_fleet.below_cost.set_previous_price",
 			"azzir_fleet.customer_name.restore_override",
 		],
+		"before_submit": "azzir_fleet.discount_limits.check_discount_approval",
 		# Sent-for-approval -> WhatsApp the approval recipients (desk + /sales).
 		"on_update": "azzir_fleet.approval_notify.notify_pending_approval",
 	},
@@ -461,9 +487,10 @@ doc_events = {
 	"Sales Order": {
 		"validate": [
 			"azzir_fleet.qty_limits.validate_selling",
-			"azzir_fleet.discount_limits.validate_discount",
+			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
 			"azzir_fleet.vat.apply_vat_option",
 		],
+		"before_submit": "azzir_fleet.discount_limits.check_discount_approval",
 	},
 	"Delivery Note": {
 		"before_validate": "azzir_fleet.customer_name.capture_override",
@@ -516,7 +543,7 @@ doc_events = {
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.qty_limits.validate_sales_stock",
-			"azzir_fleet.discount_limits.validate_discount",
+			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
 			"azzir_fleet.below_cost.set_previous_price",
@@ -527,6 +554,7 @@ doc_events = {
 		"before_submit": [
 			"azzir_fleet.intercompany_sale.process_sister_purchase",
 			"azzir_fleet.stock_reservation.check_stock_reservation",
+			"azzir_fleet.discount_limits.check_discount_approval",
 		],
 		"on_submit": [
 			"azzir_fleet.sales_invoice.mark_quotation_invoiced",
@@ -546,8 +574,9 @@ doc_events = {
 	"POS Invoice": {
 		"validate": [
 			"azzir_fleet.qty_limits.validate_selling",
-			"azzir_fleet.discount_limits.validate_discount",
+			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
 		],
+		"before_submit": "azzir_fleet.discount_limits.check_discount_approval",
 	},
 	# Paid On Behalf Of Sister Company: redirect the cash to the Intercompany Clearing
 	# Account, then settle the sister's real invoice with a Journal Entry on submit.
