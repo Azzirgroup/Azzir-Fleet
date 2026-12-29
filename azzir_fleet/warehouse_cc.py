@@ -152,10 +152,11 @@ def is_selectable(warehouse_cost_center: str | None, allowed: set | None) -> boo
 def user_warehouse_for_item(item_code: str | None = None, company: str | None = None) -> str | None:
 	"""A warehouse the user is allowed to select (attached to one of their assigned
 	cost centers), used to auto-fill the row warehouse instead of the item's default.
-	When an item is given, returns one that actually HOLDS it (in stock); if none of
-	the user's warehouses have stock, returns None so the row is left blank for a
-	manual pick. Returns None too if the user is unrestricted (keep ERPNext's own
-	default) or has no cost-centre warehouses."""
+	Prefers one that actually HOLDS the item (in stock); if none of the user's
+	warehouses have stock, still returns one of theirs anyway (never leaves the row
+	blank for a restricted user) -- they may stock it later. Returns None only if the
+	user is unrestricted (keep ERPNext's own default) or has no cost-centre warehouse
+	at all."""
 	# Warehouses the user may select (Warehouse permission wins over cost centre).
 	bounds = _effective_bounds()
 	if not bounds:  # None (unrestricted -> keep ERPNext default) or [] (nothing)
@@ -173,14 +174,12 @@ def user_warehouse_for_item(item_code: str | None = None, company: str | None = 
 	if not warehouses:
 		return None
 	if item_code:
-		# Only auto-fill a warehouse that actually HOLDS this item. If none of the
-		# user's warehouses have stock, return None so the row is left blank and the
-		# user consciously picks one from the dropdown (which still lists every
-		# allowed warehouse, zero-stock included).
+		# Prefer a warehouse that actually HOLDS this item. If none of the user's
+		# warehouses have stock, fall back to the first of theirs anyway -- never
+		# leave the row blank; they can stock it there afterwards.
 		for w in warehouses:
 			if flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": w}, "actual_qty")) > 0:
 				return w
-		return None
 	return warehouses[0]
 
 
@@ -188,11 +187,12 @@ def user_warehouse_for_item(item_code: str | None = None, company: str | None = 
 def auto_warehouse_for_item(item_code: str | None = None, company: str | None = None) -> dict:
 	"""Desk auto-fill companion to user_warehouse_for_item: ALSO says whether this user
 	is restricted at all, so the caller can tell "unrestricted — leave ERPNext's own
-	default alone" apart from "restricted, but none of their warehouses hold this item —
-	clear whatever's there". Without this, a restricted user's row could keep ERPNext's
+	default alone" apart from "restricted — always set one of their own warehouses,
+	stock or no stock". Without this, a restricted user's row could keep ERPNext's
 	native Item Default warehouse (set by the item_code trigger BEFORE our override runs)
 	completely unchecked — including one that's DISABLED, since ERPNext's own default
-	fetch doesn't look at that field at all."""
+	fetch doesn't look at that field at all. Still returns None for `warehouse` in the
+	edge case where the user's cost centre has no warehouse at all (nothing to pick)."""
 	restricted = _effective_bounds() is not None
 	wh = user_warehouse_for_item(item_code, company) if restricted else None
 	return {"warehouse": wh, "restricted": restricted}

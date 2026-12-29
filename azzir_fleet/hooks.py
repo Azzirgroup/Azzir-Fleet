@@ -468,6 +468,7 @@ doc_events = {
 			"azzir_fleet.warehouse.require_warehouse_for_stock",
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
+			"azzir_fleet.discount_limits.enforce_approver_scope",
 			"azzir_fleet.quotation.set_quotation_validity",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
@@ -488,6 +489,7 @@ doc_events = {
 		"validate": [
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
+			"azzir_fleet.discount_limits.enforce_approver_scope",
 			"azzir_fleet.vat.apply_vat_option",
 		],
 		"before_submit": "azzir_fleet.discount_limits.check_discount_approval",
@@ -544,6 +546,7 @@ doc_events = {
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.qty_limits.validate_sales_stock",
 			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
+			"azzir_fleet.discount_limits.enforce_approver_scope",
 			"azzir_fleet.vat.apply_vat_option",
 			"azzir_fleet.below_cost.flag_below_cost",
 			"azzir_fleet.below_cost.set_previous_price",
@@ -575,6 +578,7 @@ doc_events = {
 		"validate": [
 			"azzir_fleet.qty_limits.validate_selling",
 			"azzir_fleet.discount_limits.flag_discount_exceeds_limit",
+			"azzir_fleet.discount_limits.enforce_approver_scope",
 		],
 		"before_submit": "azzir_fleet.discount_limits.check_discount_approval",
 	},

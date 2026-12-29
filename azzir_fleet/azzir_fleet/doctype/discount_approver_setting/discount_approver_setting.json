@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:user",
+ "creation": "2026-12-29 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "super_approver",
+  "max_approve_percent",
+  "warehouses"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "No limit, no warehouse restriction -- may approve any discount, for any warehouse.",
+   "fieldname": "super_approver",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Super Approver"
+  },
+  {
+   "depends_on": "eval:!doc.super_approver",
+   "description": "This approver may only Approve a document whose discount is at or below this %. Above it, only a Super Approver can approve.",
+   "fieldname": "max_approve_percent",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Maximum Approve %",
+   "mandatory_depends_on": "eval:!doc.super_approver"
+  },
+  {
+   "depends_on": "eval:!doc.super_approver",
+   "description": "This approver may only Approve a document whose warehouse(s) fall under one of these -- including every warehouse nested beneath a Group warehouse listed here, however deep. Leave empty to allow no warehouse (nothing to approve) until set.",
+   "fieldname": "warehouses",
+   "fieldtype": "Table",
+   "label": "Allowed Warehouses",
+   "options": "Discount Approver Warehouse"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-29 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Azzir Fleet",
+ "name": "Discount Approver Setting",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
