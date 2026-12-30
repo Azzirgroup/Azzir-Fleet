@@ -38,35 +38,113 @@ def _can_see_all(user: str | None = None) -> bool:
 	return not _own_only(user)
 
 
-def get_permission_query_conditions(user: str | None = None) -> str:
+def get_permission_query_conditions(user: str | None = None, doctype: str | None = None) -> str:
 	"""Desk list views / reports (Quotation): a 'Document Creator' sees only the documents
 	they created; everyone else is left to the standard role permissions. Same rule as the
-	/sales portal, now on the desk too."""
+	/sales portal, now on the desk too. ANDs in the item-level cost centre/warehouse
+	restriction below regardless of that role."""
 	user = user or frappe.session.user
-	if not _own_only(user):
-		return ""
-	clauses = ["`owner` = {user}".format(user=frappe.db.escape(user))]
-	if _sees_admin_docs(user):
-		clauses.append("`owner` = 'Administrator'")
-	return "(" + " or ".join(clauses) + ")"
+	clauses = []
+	if _own_only(user):
+		own = ["`owner` = {user}".format(user=frappe.db.escape(user))]
+		if _sees_admin_docs(user):
+			own.append("`owner` = 'Administrator'")
+		clauses.append("(" + " or ".join(own) + ")")
+	if restriction := _item_restriction_sql(doctype or "Quotation", user):
+		clauses.append(restriction)
+	return " and ".join(clauses)
 
 
-def get_permission_query_conditions_sales(user: str | None = None) -> str:
+def get_permission_query_conditions_sales(user: str | None = None, doctype: str | None = None) -> str:
 	"""Sales Invoice / Delivery Note: a 'Document Creator' sees the documents they created
 	PLUS intercompany documents (raised to an internal customer) — so a branch's staff can
 	see the sister-company invoices/delivery notes auto-created for their branch, which are
 	owned by Administrator. Their Company User Permission still limits it to their own
-	company's documents."""
+	company's documents. ANDs in the item-level cost centre/warehouse restriction below
+	regardless of that role."""
 	user = user or frappe.session.user
-	if not _own_only(user):
-		return ""
-	clauses = [
-		"`owner` = {user}".format(user=frappe.db.escape(user)),
-		"`customer` in (select name from `tabCustomer` where is_internal_customer = 1)",
+	clauses = []
+	if _own_only(user):
+		own = [
+			"`owner` = {user}".format(user=frappe.db.escape(user)),
+			"`customer` in (select name from `tabCustomer` where is_internal_customer = 1)",
+		]
+		if _sees_admin_docs(user):
+			own.append("`owner` = 'Administrator'")
+		clauses.append("(" + " or ".join(own) + ")")
+	if restriction := _item_restriction_sql(doctype or "Sales Invoice", user):
+		clauses.append(restriction)
+	return " and ".join(clauses)
+
+
+# Independent of the Document Creator (own-only) rule above: when a user has a User
+# Permission row for Cost Center and/or Warehouse, Frappe's own "Apply Strict User
+# Permissions" only filters by a doctype's OWN link fields -- it can't see into a child
+# table, so a Quotation/Sales Invoice whose cost_center/warehouse lives only on the item
+# rows slips through untouched on the list view. These close that gap for both the list
+# and opening the document directly by URL.
+ITEM_RESTRICTED_FIELDS = {
+	"Quotation": [("warehouse", "Warehouse")],
+	"Sales Invoice": [("warehouse", "Warehouse"), ("cost_center", "Cost Center")],
+}
+
+
+def _user_permission_values(user: str, allow: str, doctype: str) -> list:
+	"""Values of `allow` (e.g. 'Warehouse') this user is restricted to, that actually
+	apply to `doctype` -- rows with no 'Applicable For' doctype, or scoped to this one,
+	or marked 'Apply to all document types'. Empty means unrestricted for this doctype
+	(either no User Permission rows at all, or none of them apply here)."""
+	rows = frappe.get_all(
+		"User Permission",
+		filters={"user": user, "allow": allow},
+		fields=["for_value", "applicable_for", "apply_to_all_doctypes"],
+	)
+	return [
+		r.for_value
+		for r in rows
+		if r.apply_to_all_doctypes or not r.applicable_for or r.applicable_for == doctype
 	]
-	if _sees_admin_docs(user):
-		clauses.append("`owner` = 'Administrator'")
-	return "(" + " or ".join(clauses) + ")"
+
+
+def _item_restriction_sql(doctype: str, user: str) -> str:
+	"""AND this into a list-view query to hide `doctype` documents that carry an item row
+	whose cost_center/warehouse falls outside the user's User Permission for that field.
+	A blank item-row value is left alone -- only an explicit value outside the allowed
+	set is blocked, so documents from before the restriction was set up still show."""
+	child_dt = doctype + " Item"
+	clauses = []
+	for fieldname, allow in ITEM_RESTRICTED_FIELDS.get(doctype, []):
+		allowed = _user_permission_values(user, allow, doctype)
+		if not allowed:
+			continue
+		values = ", ".join(frappe.db.escape(v) for v in allowed)
+		clauses.append(
+			"not exists (select 1 from `tab{child_dt}` ci where ci.parent = `tab{dt}`.name "
+			"and ci.parenttype = {dt_escaped} and ifnull(ci.{field}, '') != '' "
+			"and ci.{field} not in ({values}))".format(
+				child_dt=child_dt,
+				dt=doctype,
+				dt_escaped=frappe.db.escape(doctype),
+				field=fieldname,
+				values=values,
+			)
+		)
+	return " and ".join(clauses)
+
+
+def _item_restriction_blocks(doc, user: str) -> bool:
+	"""Same rule as `_item_restriction_sql`, applied to a single already-loaded document --
+	used to block opening it directly by URL when the list-view filter above would have
+	hidden it."""
+	for fieldname, allow in ITEM_RESTRICTED_FIELDS.get(doc.doctype, []):
+		allowed = _user_permission_values(user, allow, doc.doctype)
+		if not allowed:
+			continue
+		for row in doc.get("items") or []:
+			val = row.get(fieldname)
+			if val and val not in allowed:
+				return True
+	return False
 
 
 def _is_intercompany_doc(doc) -> bool:
@@ -82,9 +160,13 @@ def _is_intercompany_doc(doc) -> bool:
 
 def has_permission(doc, ptype: str | None = None, user: str | None = None) -> bool:
 	"""Block a 'Document Creator' from opening someone else's sales document by URL —
-	except intercompany (sister) documents, which their branch should see. Returning True
-	defers to Frappe's standard role permissions."""
+	except intercompany (sister) documents, which their branch should see. Also blocks
+	ANYONE (regardless of that role) from opening a Quotation/Sales Invoice with an item
+	row outside their cost centre/warehouse User Permission -- same rule as the list-view
+	filter above, enforced here too so it can't be dodged by opening the doc directly."""
 	user = user or frappe.session.user
+	if _item_restriction_blocks(doc, user):
+		return False
 	if not _own_only(user):
 		return True
 	if getattr(doc, "owner", None) == user:
