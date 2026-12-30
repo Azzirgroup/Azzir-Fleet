@@ -400,11 +400,19 @@ def make_next(source_doctype: str, source_name: str, target: str) -> dict:
 				source_name if source_doctype == "Quotation" and target == "Sales Invoice" else None
 			),
 			"azzir_apply_vat": doc.get("azzir_apply_vat"),
+			# Carry the discount forward too -- a discounted Quotation shouldn't turn
+			# into a full-price Sales Invoice.
+			"additional_discount_percentage": doc.get("additional_discount_percentage"),
+			"discount_amount": doc.get("discount_amount"),
+			"apply_discount_on": doc.get("apply_discount_on"),
 			"items": [
 				{
 					"item_code": r.item_code,
 					"qty": r.qty,
 					"rate": r.rate,
+					"price_list_rate": r.get("price_list_rate"),
+					"discount_percentage": r.get("discount_percentage"),
+					"discount_amount": r.get("discount_amount"),
 					"warehouse": r.get("warehouse"),
 					# The quotation row's (possibly edited) description -- without this it
 					# comes through blank and gets silently refilled from the Item master's

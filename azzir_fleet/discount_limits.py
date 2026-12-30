@@ -59,10 +59,32 @@ def _max_discount(user: str) -> float:
 
 
 def _highest_discount(doc) -> float:
+	"""Highest discount on the document, as a %% -- whichever way it was entered.
+	A flat discount_amount (doc- or row-level) is converted to its equivalent %% so
+	someone can't dodge their limit by typing an amount instead of a percentage."""
 	highest = flt(doc.get("additional_discount_percentage"))
+	highest = max(highest, _doc_discount_amount_pct(doc))
 	for row in doc.get("items") or []:
-		highest = max(highest, flt(row.get("discount_percentage")))
+		pct = flt(row.get("discount_percentage"))
+		plr = flt(row.get("price_list_rate"))
+		amt = flt(row.get("discount_amount"))
+		if amt and plr and not pct:
+			pct = (amt / plr) * 100
+		highest = max(highest, pct)
 	return highest
+
+
+def _doc_discount_amount_pct(doc) -> float:
+	"""The document's flat discount_amount as a %% of the total it was taken off of
+	(before that discount) -- same meaning as additional_discount_percentage, for
+	whichever base apply_discount_on names. 0 if there's no flat amount, or no
+	percentage was set (i.e. additional_discount_percentage already covers it)."""
+	amt = flt(doc.get("discount_amount"))
+	if not amt or flt(doc.get("additional_discount_percentage")):
+		return 0
+	post = flt(doc.get("net_total")) if doc.get("apply_discount_on") == "Net Total" else flt(doc.get("grand_total"))
+	base = post + amt
+	return (amt / base) * 100 if base else 0
 
 
 def _effective_discount_limit(doc) -> float:

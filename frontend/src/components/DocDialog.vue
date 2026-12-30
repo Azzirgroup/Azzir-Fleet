@@ -51,12 +51,18 @@
           </label>
         </div>
 
-        <!-- Additional Discount: a document-wide % on top of each line's own
-             discount, applied to either the Net Total or the Grand Total. -->
+        <!-- Additional Discount: a document-wide % OR flat amount (whichever you type
+             -- they stay in sync as a preview, but only the one you actually typed is
+             applied) on top of each line's own discount, applied to either the Net
+             Total or the Grand Total. -->
         <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div>
             <label class="mb-1 block text-xs text-gray-500">Additional Discount %</label>
-            <input v-model.number="additionalDiscountPercentage" type="number" step="0.01" min="0" class="w-full rounded-md border px-3 py-2 text-sm" />
+            <input v-model.number="additionalDiscountPercentage" type="number" step="0.01" min="0" class="w-full rounded-md border px-3 py-2 text-sm" @input="onAddDiscPercentInput" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs text-gray-500">Additional Discount Amount</label>
+            <input v-model.number="additionalDiscountAmount" type="number" step="0.01" min="0" class="w-full rounded-md border px-3 py-2 text-sm" @input="onAddDiscAmountInput" />
           </div>
           <div>
             <label class="mb-1 block text-xs text-gray-500">Apply Discount On</label>
@@ -79,7 +85,7 @@
           <div class="hidden overflow-x-auto md:block">
           <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-gray-500">
-              <tr><th class="px-3 py-2">Item</th><th class="px-2 py-2 w-16">Qty</th><th class="px-2 py-2 w-24">Rate</th><th class="px-2 py-2 w-20">Disc %</th><th class="px-2 py-2 w-44">All Warehouse</th><th class="px-2 py-2 w-44">Warehouse</th><th class="px-2 py-2 w-24 text-right">Amount</th><th></th></tr>
+              <tr><th class="px-3 py-2">Item</th><th class="px-2 py-2 w-16">Qty</th><th class="px-2 py-2 w-24">Rate</th><th class="px-2 py-2 w-20">Disc %</th><th class="px-2 py-2 w-24">Disc Amt</th><th class="px-2 py-2 w-44">All Warehouse</th><th class="px-2 py-2 w-44">Warehouse</th><th class="px-2 py-2 w-24 text-right">Amount</th><th></th></tr>
             </thead>
             <tbody>
               <template v-for="(row, i) in rows" :key="i">
@@ -88,6 +94,7 @@
                   <td class="px-2 py-2"><input v-model.number="row.qty" type="number" class="w-14 rounded border px-2 py-1" /></td>
                   <td class="px-2 py-2"><input v-model.number="row.rate" type="number" class="w-20 rounded border px-2 py-1" @input="onRateInput(row)" /></td>
                   <td class="px-2 py-2"><input v-model.number="row.discount_percentage" type="number" step="0.01" class="w-16 rounded border px-2 py-1" @input="onDiscountInput(row)" /></td>
+                  <td class="px-2 py-2"><input v-model.number="row.discount_amount" type="number" step="0.01" class="w-20 rounded border px-2 py-1" @input="onDiscountAmountInput(row)" /></td>
                   <!-- All Warehouse comes FIRST: it's the input. Pick one of our groups
                        and the backend resolves the concrete leaf (ours, or a branch-
                        matched sister that has the stock) into Warehouse beside it. -->
@@ -117,14 +124,14 @@
                 </tr>
                 <!-- Editable item description (auto-fills from the item, override freely). -->
                 <tr v-if="row.item_code">
-                  <td colspan="8" class="px-2 pb-2">
+                  <td colspan="9" class="px-2 pb-2">
                     <input v-model="row.description" placeholder="Description (editable)" class="w-full rounded border px-2 py-1 text-xs text-gray-600" />
                   </td>
                 </tr>
                 <!-- Per-row sister source (buy-from-sister): tick only the lines that
                      come from a sister; the rest stay normal. -->
                 <tr v-if="sisterEligible">
-                  <td colspan="8" class="px-2 pb-2">
+                  <td colspan="9" class="px-2 pb-2">
                     <div class="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-2 py-1 text-xs">
                       <label class="flex items-center gap-1"><input type="checkbox" v-model="row.from_sister" @change="onRowFromSister(row)" /> From sister</label>
                       <!-- Supply company / warehouse are resolved by the backend (All
@@ -138,12 +145,12 @@
                   </td>
                 </tr>
               </template>
-              <tr v-if="!rows.length"><td colspan="8" class="px-3 py-6 text-center text-gray-400">No items.</td></tr>
+              <tr v-if="!rows.length"><td colspan="9" class="px-3 py-6 text-center text-gray-400">No items.</td></tr>
             </tbody>
             <tfoot>
-              <tr class="border-t"><td colspan="6" class="px-3 py-1 text-right text-gray-500">Net Total</td><td class="px-3 py-1 text-right text-gray-500">{{ fmt(total) }}</td><td></td></tr>
-              <tr v-if="additionalDiscountPercentage"><td colspan="6" class="px-3 py-1 text-right text-gray-500">Additional Discount ({{ additionalDiscountPercentage }}%, on {{ applyDiscountOn }})</td><td class="px-3 py-1 text-right text-gray-500">-{{ fmt(approxDiscountAmount) }}</td><td></td></tr>
-              <tr class="border-t"><td colspan="6" class="px-3 py-2 text-right font-semibold">≈ Total{{ additionalDiscountPercentage ? ' (excl. VAT — final shown after save)' : '' }}</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(approxNetAfterDiscount) }}</td><td></td></tr>
+              <tr class="border-t"><td colspan="7" class="px-3 py-1 text-right text-gray-500">Net Total</td><td class="px-3 py-1 text-right text-gray-500">{{ fmt(total) }}</td><td></td></tr>
+              <tr v-if="additionalDiscountPercentage || additionalDiscountAmount"><td colspan="7" class="px-3 py-1 text-right text-gray-500">Additional Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }}, on {{ applyDiscountOn }})</td><td class="px-3 py-1 text-right text-gray-500">-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</td><td></td></tr>
+              <tr class="border-t"><td colspan="7" class="px-3 py-2 text-right font-semibold">≈ Total{{ additionalDiscountPercentage || additionalDiscountAmount ? ' (excl. VAT — final shown after save)' : '' }}</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</td><td></td></tr>
             </tfoot>
           </table>
           </div>
@@ -155,10 +162,11 @@
                 <label class="mb-1 block text-xs text-gray-500">Item</label>
                 <Combo v-model="row.item_code" doctype="Item" display="item_name" placeholder="Select item / part no." query-method="azzir_fleet.alias.item_search_for_spa" @update:model-value="(v) => onItem(i, v)" />
               </div>
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-2 gap-2">
                 <div><label class="mb-1 block text-xs text-gray-500">Qty</label><input v-model.number="row.qty" type="number" class="w-full rounded border px-2 py-1" /></div>
                 <div><label class="mb-1 block text-xs text-gray-500">Rate</label><input v-model.number="row.rate" type="number" class="w-full rounded border px-2 py-1" @input="onRateInput(row)" /></div>
                 <div><label class="mb-1 block text-xs text-gray-500">Disc %</label><input v-model.number="row.discount_percentage" type="number" step="0.01" class="w-full rounded border px-2 py-1" @input="onDiscountInput(row)" /></div>
+                <div><label class="mb-1 block text-xs text-gray-500">Disc Amt</label><input v-model.number="row.discount_amount" type="number" step="0.01" class="w-full rounded border px-2 py-1" @input="onDiscountAmountInput(row)" /></div>
               </div>
               <div>
                 <!-- All Warehouse first (the input), Warehouse below it (the result) —
@@ -195,8 +203,8 @@
             </div>
             <div v-if="!rows.length" class="p-4 text-center text-sm text-gray-400">No items.</div>
             <div class="flex items-center justify-between px-3 pt-2 text-sm text-gray-500"><span>Net Total</span><span>{{ fmt(total) }}</span></div>
-            <div v-if="additionalDiscountPercentage" class="flex items-center justify-between px-3 text-sm text-gray-500"><span>Discount ({{ additionalDiscountPercentage }}%)</span><span>-{{ fmt(approxDiscountAmount) }}</span></div>
-            <div class="flex items-center justify-between p-3 font-semibold"><span>≈ Total</span><span>{{ fmt(approxNetAfterDiscount) }}</span></div>
+            <div v-if="additionalDiscountPercentage || additionalDiscountAmount" class="flex items-center justify-between px-3 text-sm text-gray-500"><span>Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }})</span><span>-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</span></div>
+            <div class="flex items-center justify-between p-3 font-semibold"><span>≈ Total</span><span>{{ fmt(discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</span></div>
           </div>
         </div>
 
@@ -254,6 +262,7 @@ const hidePartNo = ref(false) // Hide Part Numbers on the printout
 const comments = ref('') // free-text document comments (azzir_comments)
 const paymentType = ref('Cash') // Sales Invoice only; Cash/Credit -> picks the matching Payment Terms Template
 const additionalDiscountPercentage = ref(0) // whole-document discount % (core ERPNext field)
+const additionalDiscountAmount = ref(0) // whole-document flat discount amount (core ERPNext field)
 const applyDiscountOn = ref('Grand Total') // core ERPNext field: 'Grand Total' or 'Net Total'
 
 // Editable document date. Sales Invoice / Delivery Note use posting_date; Quotation
@@ -274,16 +283,44 @@ const total = computed(() => rows.value.reduce((s, r) => s + (Number(r.qty) || 0
 // same convention as belowCost below.
 const approxDiscountAmount = computed(() => total.value * ((Number(additionalDiscountPercentage.value) || 0) / 100))
 const approxNetAfterDiscount = computed(() => total.value - approxDiscountAmount.value)
-// Line discount % <-> Rate, kept in sync against the loaded selling price (price_list_rate).
-// Editing Rate updates the %; editing the % updates Rate. Either way the same value goes
-// to the server, which recomputes rate/amount from price_list_rate + discount_percentage.
+// Additional Discount: editing % or Amount updates the OTHER as a preview only (off
+// the current item total -- an approximation, same convention as belowCost). Which one
+// the user actually typed last is tracked in discountMode -- only THAT one is sent to
+// the server on save (the other sent as 0), so a typed amount is applied exactly as
+// typed instead of being silently replaced by our approximate % conversion.
+const discountMode = ref('percent') // 'percent' | 'amount' -- which one drives on save
+function onAddDiscPercentInput() {
+  discountMode.value = 'percent'
+  additionalDiscountAmount.value = +(total.value * ((Number(additionalDiscountPercentage.value) || 0) / 100)).toFixed(2)
+}
+function onAddDiscAmountInput() {
+  discountMode.value = 'amount'
+  additionalDiscountPercentage.value = total.value ? +(((Number(additionalDiscountAmount.value) || 0) / total.value) * 100).toFixed(2) : 0
+}
+// Line discount, kept in sync against the loaded selling price (price_list_rate): Rate,
+// Disc % and Disc Amt (per unit) are three views of the same thing -- editing any one
+// recomputes the other two. Either way the same values go to the server, which recomputes
+// rate/amount from price_list_rate + discount_percentage.
 function onRateInput(row) {
   const plr = Number(row.price_list_rate) || 0
-  if (plr > 0) row.discount_percentage = +(((plr - (Number(row.rate) || 0)) / plr) * 100).toFixed(2)
+  if (plr > 0) {
+    row.discount_percentage = +(((plr - (Number(row.rate) || 0)) / plr) * 100).toFixed(2)
+    row.discount_amount = +(plr - (Number(row.rate) || 0)).toFixed(2)
+  }
 }
 function onDiscountInput(row) {
   const plr = Number(row.price_list_rate) || 0
-  if (plr > 0) row.rate = +(plr * (1 - (Number(row.discount_percentage) || 0) / 100)).toFixed(2)
+  if (plr > 0) {
+    row.rate = +(plr * (1 - (Number(row.discount_percentage) || 0) / 100)).toFixed(2)
+    row.discount_amount = +(plr - row.rate).toFixed(2)
+  }
+}
+function onDiscountAmountInput(row) {
+  const plr = Number(row.price_list_rate) || 0
+  if (plr > 0) {
+    row.rate = +(plr - (Number(row.discount_amount) || 0)).toFixed(2)
+    row.discount_percentage = +(((Number(row.discount_amount) || 0) / plr) * 100).toFixed(2)
+  }
 }
 // True when any line is priced BELOW its selling (list) price — or below its
 // buying price when the item has no selling price. The submit then routes to
@@ -339,8 +376,10 @@ onMounted(async () => {
     customer.value = props.edit.party_name || props.edit.customer || ''
     customerName.value = props.edit.customer_name || ''
     additionalDiscountPercentage.value = Number(props.edit.additional_discount_percentage) || 0
+    additionalDiscountAmount.value = Number(props.edit.discount_amount) || 0
+    discountMode.value = additionalDiscountPercentage.value ? 'percent' : 'amount'
     applyDiscountOn.value = props.edit.apply_discount_on || 'Grand Total'
-    rows.value = (props.edit.items || []).map((r) => ({ item_code: r.item_code, qty: r.qty, rate: r.rate, discount_percentage: Number(r.discount_percentage) || 0, price_list_rate: r.price_list_rate || 0, buying_rate: 0, description: r.description || '', warehouse: r.warehouse || '', all_warehouses: '', from_sister: !!r.azzir_row_from_sister, supply_company: r.azzir_supply_company || '', supply_warehouse: r.azzir_supply_warehouse || '' }))
+    rows.value = (props.edit.items || []).map((r) => ({ item_code: r.item_code, qty: r.qty, rate: r.rate, discount_percentage: Number(r.discount_percentage) || 0, discount_amount: Number(r.discount_amount) || 0, price_list_rate: r.price_list_rate || 0, buying_rate: 0, description: r.description || '', warehouse: r.warehouse || '', all_warehouses: '', from_sister: !!r.azzir_row_from_sister, supply_company: r.azzir_supply_company || '', supply_warehouse: r.azzir_supply_warehouse || '' }))
     if (!rows.value.length) addRow()
     fetchBuyingRates()
   } else if (props.initial) {
@@ -348,15 +387,17 @@ onMounted(async () => {
     customerName.value = props.initial.customer_name || ''
     comments.value = props.initial.azzir_comments || ''
     additionalDiscountPercentage.value = Number(props.initial.additional_discount_percentage) || 0
+    additionalDiscountAmount.value = Number(props.initial.discount_amount) || 0
+    discountMode.value = additionalDiscountPercentage.value ? 'percent' : 'amount'
     applyDiscountOn.value = props.initial.apply_discount_on || 'Grand Total'
-    rows.value = (props.initial.items || []).map((r) => ({ item_code: r.item_code, qty: r.qty || 1, rate: r.rate || 0, discount_percentage: Number(r.discount_percentage) || 0, price_list_rate: r.price_list_rate || 0, buying_rate: 0, description: r.description || '', warehouse: r.warehouse || '', all_warehouses: '', from_sister: !!r.azzir_row_from_sister, supply_company: r.azzir_supply_company || '', supply_warehouse: r.azzir_supply_warehouse || '' }))
+    rows.value = (props.initial.items || []).map((r) => ({ item_code: r.item_code, qty: r.qty || 1, rate: r.rate || 0, discount_percentage: Number(r.discount_percentage) || 0, discount_amount: Number(r.discount_amount) || 0, price_list_rate: r.price_list_rate || 0, buying_rate: 0, description: r.description || '', warehouse: r.warehouse || '', all_warehouses: '', from_sister: !!r.azzir_row_from_sister, supply_company: r.azzir_supply_company || '', supply_warehouse: r.azzir_supply_warehouse || '' }))
     if (!rows.value.length) addRow()
     fetchBuyingRates()
   } else {
     addRow()
   }
 })
-function addRow() { rows.value.push({ item_code: '', qty: 1, rate: 0, discount_percentage: 0, price_list_rate: 0, buying_rate: 0, description: '', warehouse: '', all_warehouses: '', from_sister: false, supply_company: '', supply_warehouse: '' }) }
+function addRow() { rows.value.push({ item_code: '', qty: 1, rate: 0, discount_percentage: 0, discount_amount: 0, price_list_rate: 0, buying_rate: 0, description: '', warehouse: '', all_warehouses: '', from_sister: false, supply_company: '', supply_warehouse: '' }) }
 // "Add multiple": one row per chosen item (skip ones already added), each auto-filled
 // like a normal pick. Reuses a trailing empty row so we don't leave a blank line.
 async function onAddMultiple(codes) {
@@ -434,10 +475,11 @@ async function onItem(i, item_code) {
   if (d && d.description && !rows.value[i].description) rows.value[i].description = d.description
   if (d && d.rate && !rows.value[i].rate) rows.value[i].rate = d.rate
   const row = rows.value[i]
-  // Keep Rate <-> Disc % consistent against the price that just loaded: a discount
-  // already typed on this row wins (re-derive rate from it); otherwise derive the %
-  // from whatever rate we ended up with.
+  // Keep Rate / Disc % / Disc Amt consistent against the price that just loaded: a
+  // discount already typed on this row wins (re-derive rate from it); otherwise derive
+  // the % and amount from whatever rate we ended up with.
   if (row.discount_percentage) onDiscountInput(row)
+  else if (row.discount_amount) onDiscountAmountInput(row)
   else onRateInput(row)
   // Company 'Default All Warehouse': as each item is chosen, drop it into the (locked)
   // All Warehouses field and resolve it — so the warehouse + sister source fill in for you.
@@ -477,7 +519,7 @@ async function save(submit) {
   if (!customer.value) { err.value = true; msg.value = 'Pick a customer.'; return }
   const sister = sisterDoctype(props.doctype) && canBuySister.value
   const items = rows.value.filter((r) => r.item_code).map((r) => {
-    const it = { item_code: r.item_code, qty: r.qty || 1, rate: r.rate || 0, discount_percentage: r.discount_percentage || 0, price_list_rate: r.price_list_rate || undefined, description: r.description || undefined, warehouse: r.warehouse || undefined }
+    const it = { item_code: r.item_code, qty: r.qty || 1, rate: r.rate || 0, discount_percentage: r.discount_percentage || 0, discount_amount: r.discount_amount || 0, price_list_rate: r.price_list_rate || undefined, description: r.description || undefined, warehouse: r.warehouse || undefined }
     if (sister && r.from_sister) {
       it.azzir_row_from_sister = 1
       it.azzir_supply_company = r.supply_company || undefined
@@ -508,9 +550,16 @@ async function save(submit) {
     }
     let saved
     const paymentTypeField = props.doctype === 'Sales Invoice' ? { payment_type: paymentType.value } : {}
-    // Additional Discount: send apply_discount_on only when there's actually a
-    // discount, else leave it at the doc's existing/default value.
-    const discountFields = { additional_discount_percentage: additionalDiscountPercentage.value || 0, apply_discount_on: additionalDiscountPercentage.value ? applyDiscountOn.value : (base.value?.apply_discount_on || 'Grand Total') }
+    // Additional Discount: only the one the user actually typed (discountMode) is sent
+    // as non-zero -- the server recomputes discount_amount FROM a non-zero percentage,
+    // which would silently replace a typed amount with our rough preview conversion.
+    // Sending the other as 0 guarantees a typed amount is applied exactly as typed.
+    const hasAddDiscount = !!(additionalDiscountPercentage.value || additionalDiscountAmount.value)
+    const discountFields = {
+      additional_discount_percentage: discountMode.value === 'percent' ? (additionalDiscountPercentage.value || 0) : 0,
+      discount_amount: discountMode.value === 'amount' ? (additionalDiscountAmount.value || 0) : 0,
+      apply_discount_on: hasAddDiscount ? applyDiscountOn.value : (base.value?.apply_discount_on || 'Grand Total'),
+    }
     if (base.value) {
       const d = { ...base.value, company: company.value, customer_name: customerName.value || undefined, items, azzir_apply_vat: applyVat.value ? 1 : 0, azzir_hide_part_no: hidePartNo.value ? 1 : 0, azzir_comments: comments.value || undefined, ...dateFields, ...paymentTypeField, ...discountFields }
       saved = await saveDoc(d)
