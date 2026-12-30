@@ -90,27 +90,33 @@ ITEM_RESTRICTED_FIELDS = {
 
 
 def _user_permission_values(user: str, allow: str, doctype: str) -> list:
-	"""Values of `allow` (e.g. 'Warehouse') this user is restricted to, that actually
-	apply to `doctype` -- rows with no 'Applicable For' doctype, or scoped to this one,
-	or marked 'Apply to all document types'. Empty means unrestricted for this doctype
-	(either no User Permission rows at all, or none of them apply here)."""
+	"""Values of `allow` (e.g. 'Warehouse') this user is restricted to for `doctype`,
+	specifically -- ONLY rows with 'Applicable For' explicitly set to this doctype.
+	'Apply to all document types' is deliberately IGNORED here even though it's what
+	Frappe's own Strict User Permissions goes by -- that checkbox defaults to CHECKED
+	on every User Permission row, including ones nobody consciously scoped (e.g. one set
+	up years ago for Stock Entry or Purchase Order). Going by it would make this feature
+	retroactively block Quotation/Sales Invoice for anyone with an unrelated Warehouse/
+	Cost Center permission lying around -- which is exactly what broke habili. Requiring
+	an explicit 'Applicable For = Quotation' (or 'Sales Invoice') row makes this opt-in
+	only, on purpose, for exactly the doctype you set it up for. Empty means unrestricted
+	for this doctype."""
 	rows = frappe.get_all(
 		"User Permission",
-		filters={"user": user, "allow": allow},
-		fields=["for_value", "applicable_for", "apply_to_all_doctypes"],
+		filters={"user": user, "allow": allow, "applicable_for": doctype},
+		pluck="for_value",
 	)
-	return [
-		r.for_value
-		for r in rows
-		if r.apply_to_all_doctypes or not r.applicable_for or r.applicable_for == doctype
-	]
+	return rows
 
 
 def _item_restriction_sql(doctype: str, user: str) -> str:
 	"""AND this into a list-view query to hide `doctype` documents that carry an item row
 	whose cost_center/warehouse falls outside the user's User Permission for that field.
 	A blank item-row value is left alone -- only an explicit value outside the allowed
-	set is blocked, so documents from before the restriction was set up still show."""
+	set is blocked, so documents from before the restriction was set up still show.
+	Sister-company (intercompany) documents are exempt -- they're auto-created for this
+	branch using the OTHER company's own warehouse/cost centre, same as the owner-based
+	Document Creator rule above already exempts them."""
 	child_dt = doctype + " Item"
 	clauses = []
 	for fieldname, allow in ITEM_RESTRICTED_FIELDS.get(doctype, []):
@@ -129,13 +135,27 @@ def _item_restriction_sql(doctype: str, user: str) -> str:
 				values=values,
 			)
 		)
-	return " and ".join(clauses)
+	if not clauses:
+		return ""
+	restriction = " and ".join(clauses)
+	# Quotation has no `customer` column at all (it's `party_name` + `quotation_to`,
+	# which can be a Lead) -- and has no intercompany concept anyway, same as
+	# `_is_intercompany_doc` below only recognising Sales Invoice/Delivery Note. Adding
+	# the exemption clause there would be invalid SQL, not just a no-op.
+	if doctype not in ("Sales Invoice", "Delivery Note"):
+		return "(" + restriction + ")"
+	return (
+		"({restriction} or `customer` in (select name from `tabCustomer` "
+		"where is_internal_customer = 1))".format(restriction=restriction)
+	)
 
 
 def _item_restriction_blocks(doc, user: str) -> bool:
 	"""Same rule as `_item_restriction_sql`, applied to a single already-loaded document --
 	used to block opening it directly by URL when the list-view filter above would have
-	hidden it."""
+	hidden it. Exempts sister-company documents for the same reason."""
+	if _is_intercompany_doc(doc):
+		return False
 	for fieldname, allow in ITEM_RESTRICTED_FIELDS.get(doc.doctype, []):
 		allowed = _user_permission_values(user, allow, doc.doctype)
 		if not allowed:
