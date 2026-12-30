@@ -16,7 +16,7 @@
             class="rounded-md px-3 py-1.5 text-sm text-white"
             :class="a.action === 'Reject' ? 'bg-red-500 hover:bg-red-600' : 'azzir-brand'"
             @click="doAction(a.action)">{{ a.action }}</button>
-          <span v-if="!actions.length" class="self-center text-xs text-gray-500">Awaiting approval</span>
+          <span v-if="!actions.length && !err" class="self-center text-xs text-gray-500">Awaiting approval</span>
         </template>
         <!-- Submitted: create next in the flow (only the ones this user may create) + Cancel -->
         <template v-else-if="doc.docstatus === 1">
@@ -127,9 +127,20 @@ async function load() {
   loading.value = true
   try {
     doc.value = await getDoc(props.doctype, props.name)
-    actions.value = doc.value.docstatus === 0
-      ? ((await workflowActions(props.doctype, props.name).catch(() => ({}))).actions || [])
-      : []
+    if (doc.value.docstatus === 0) {
+      try {
+        actions.value = (await workflowActions(props.doctype, props.name)).actions || []
+      } catch (e) {
+        // Surface the REAL reason instead of silently showing "Awaiting approval" for
+        // any failure (e.g. a permission error) as if it were a genuine approval
+        // requirement -- that made a broken check indistinguishable from a real one.
+        actions.value = []
+        err.value = true
+        msg.value = e?.messages?.join(', ') || e?.message || 'Could not check what actions are available on this document.'
+      }
+    } else {
+      actions.value = []
+    }
     perms.value = await actionPerms(props.doctype, props.name).catch(() => ({}))
     if (doc.value.docstatus === 1) await loadCreatePerms()
   } finally { loading.value = false }
