@@ -50,7 +50,7 @@
       <div class="overflow-x-auto rounded-lg border bg-white">
         <table class="min-w-full text-sm">
           <thead class="bg-gray-50 text-left text-gray-500">
-            <tr><th class="px-3 py-2">Item</th><th class="px-3 py-2">Qty</th><th class="px-3 py-2">Description</th><th class="px-3 py-2">Rate</th><th class="px-3 py-2">Warehouse</th><th class="px-3 py-2 text-right">Amount</th></tr>
+            <tr><th class="px-3 py-2">Item</th><th class="px-3 py-2">Qty</th><th class="px-3 py-2">Description</th><th class="px-3 py-2">Rate</th><th class="px-3 py-2">Disc %</th><th class="px-3 py-2">Warehouse</th><th class="px-3 py-2 text-right">Amount</th></tr>
           </thead>
           <tbody>
             <tr v-for="r in doc.items || []" :key="r.name" class="border-t">
@@ -58,11 +58,16 @@
               <td class="px-3 py-2">{{ r.qty }}</td>
               <td class="px-3 py-2 text-gray-500 max-w-xs truncate" v-html="r.description"></td>
               <td class="px-3 py-2">{{ fmt(r.rate) }}</td>
+              <td class="px-3 py-2">{{ r.discount_percentage ? r.discount_percentage + '%' : '—' }}</td>
               <td class="px-3 py-2">{{ r.warehouse || '—' }}</td>
               <td class="px-3 py-2 text-right">{{ fmt(r.amount) }}</td>
             </tr>
           </tbody>
-          <tfoot><tr class="border-t"><td colspan="5" class="px-3 py-2 text-right font-semibold">Grand Total</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(doc.grand_total, doc.currency) }}</td></tr></tfoot>
+          <tfoot>
+            <tr v-if="doc.discount_amount" class="border-t"><td colspan="6" class="px-3 py-1 text-right text-gray-500">Net Total</td><td class="px-3 py-1 text-right text-gray-500">{{ fmt(doc.net_total, doc.currency) }}</td></tr>
+            <tr v-if="doc.discount_amount" class="border-t"><td colspan="6" class="px-3 py-1 text-right text-gray-500">Discount{{ doc.additional_discount_percentage ? ` (${doc.additional_discount_percentage}%)` : '' }}</td><td class="px-3 py-1 text-right text-gray-500">-{{ fmt(doc.discount_amount, doc.currency) }}</td></tr>
+            <tr class="border-t"><td colspan="6" class="px-3 py-2 text-right font-semibold">Grand Total</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(doc.grand_total, doc.currency) }}</td></tr>
+          </tfoot>
         </table>
       </div>
     </template>
