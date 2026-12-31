@@ -1175,6 +1175,7 @@ def after_migrate():
 		("multicurrency", _enable_multicurrency),
 		("sales_overseer_role", _setup_sales_overseer_role),
 		("procurement_overseer_role", _setup_procurement_overseer_role),
+		("hide_discount_role", _setup_hide_discount_role),
 		("document_creator_role", _setup_document_creator_role),
 		("sales_portal_role", _setup_sales_portal_role),
 		# Role dashboards + desktop icons. Idempotent (skip-if-exists), so this only
@@ -1229,6 +1230,18 @@ def _setup_procurement_overseer_role():
 	if not frappe.db.exists("Role", "Azzir Procurement Overseer"):
 		frappe.get_doc(
 			{"doctype": "Role", "role_name": "Azzir Procurement Overseer", "desk_access": 1}
+		).insert(ignore_permissions=True)
+
+
+def _setup_hide_discount_role():
+	"""Give a user this role and the /sales portal (Quotation / Sales Invoice dialog +
+	view) hides the discount % / discount amount fields entirely -- line-wise and the
+	header Additional Discount -- for them (see azzir_fleet.sales_api.get_defaults'
+	can_see_discount). Creates ONLY the Role record -- never assigns or removes it on
+	any user; that's done manually in the Desk."""
+	if not frappe.db.exists("Role", "Azzir Hide Discount"):
+		frappe.get_doc(
+			{"doctype": "Role", "role_name": "Azzir Hide Discount", "desk_access": 1}
 		).insert(ignore_permissions=True)
 
 

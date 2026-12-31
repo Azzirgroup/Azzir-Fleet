@@ -54,8 +54,8 @@
         <!-- Additional Discount: a document-wide % OR flat amount (whichever you type
              -- they stay in sync as a preview, but only the one you actually typed is
              applied) on top of each line's own discount, applied to either the Net
-             Total or the Grand Total. -->
-        <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+             Total or the Grand Total. Hidden entirely for 'Azzir Hide Discount' holders. -->
+        <div v-if="canSeeDiscount" class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div>
             <label class="mb-1 block text-xs text-gray-500">Additional Discount %</label>
             <input v-model.number="additionalDiscountPercentage" type="number" step="0.01" min="0" class="w-full rounded-md border px-3 py-2 text-sm" @input="onAddDiscPercentInput" />
@@ -85,7 +85,7 @@
           <div class="hidden overflow-x-auto md:block">
           <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-gray-500">
-              <tr><th class="px-3 py-2">Item</th><th class="px-2 py-2 w-16">Qty</th><th class="px-2 py-2 w-24">Rate</th><th class="px-2 py-2 w-20">Disc %</th><th class="px-2 py-2 w-24">Disc Amt</th><th class="px-2 py-2 w-44">All Warehouse</th><th class="px-2 py-2 w-44">Warehouse</th><th class="px-2 py-2 w-24 text-right">Amount</th><th></th></tr>
+              <tr><th class="px-3 py-2">Item</th><th class="px-2 py-2 w-16">Qty</th><th class="px-2 py-2 w-24">Rate</th><template v-if="canSeeDiscount"><th class="px-2 py-2 w-20">Disc %</th><th class="px-2 py-2 w-24">Disc Amt</th></template><th class="px-2 py-2 w-44">All Warehouse</th><th class="px-2 py-2 w-44">Warehouse</th><th class="px-2 py-2 w-24 text-right">Amount</th><th></th></tr>
             </thead>
             <tbody>
               <template v-for="(row, i) in rows" :key="i">
@@ -93,8 +93,10 @@
                   <td class="px-2 py-2 w-64"><Combo v-model="row.item_code" doctype="Item" display="item_name" placeholder="Select item / part no." query-method="azzir_fleet.alias.item_search_for_spa" @update:model-value="(v) => onItem(i, v)" /></td>
                   <td class="px-2 py-2"><input v-model.number="row.qty" type="number" class="w-14 rounded border px-2 py-1" /></td>
                   <td class="px-2 py-2"><input v-model.number="row.rate" type="number" class="w-20 rounded border px-2 py-1" @input="onRateInput(row)" /></td>
+                  <template v-if="canSeeDiscount">
                   <td class="px-2 py-2"><input v-model.number="row.discount_percentage" type="number" step="0.01" class="w-16 rounded border px-2 py-1" @input="onDiscountInput(row)" /></td>
                   <td class="px-2 py-2"><input v-model.number="row.discount_amount" type="number" step="0.01" class="w-20 rounded border px-2 py-1" @input="onDiscountAmountInput(row)" /></td>
+                  </template>
                   <!-- All Warehouse comes FIRST: it's the input. Pick one of our groups
                        and the backend resolves the concrete leaf (ours, or a branch-
                        matched sister that has the stock) into Warehouse beside it. -->
@@ -124,14 +126,14 @@
                 </tr>
                 <!-- Editable item description (auto-fills from the item, override freely). -->
                 <tr v-if="row.item_code">
-                  <td colspan="9" class="px-2 pb-2">
+                  <td :colspan="itemColspan" class="px-2 pb-2">
                     <input v-model="row.description" placeholder="Description (editable)" class="w-full rounded border px-2 py-1 text-xs text-gray-600" />
                   </td>
                 </tr>
                 <!-- Per-row sister source (buy-from-sister): tick only the lines that
                      come from a sister; the rest stay normal. -->
                 <tr v-if="sisterEligible">
-                  <td colspan="9" class="px-2 pb-2">
+                  <td :colspan="itemColspan" class="px-2 pb-2">
                     <div class="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-2 py-1 text-xs">
                       <label class="flex items-center gap-1"><input type="checkbox" v-model="row.from_sister" @change="onRowFromSister(row)" /> From sister</label>
                       <!-- Supply company / warehouse are resolved by the backend (All
@@ -145,12 +147,12 @@
                   </td>
                 </tr>
               </template>
-              <tr v-if="!rows.length"><td colspan="9" class="px-3 py-6 text-center text-gray-400">No items.</td></tr>
+              <tr v-if="!rows.length"><td :colspan="itemColspan" class="px-3 py-6 text-center text-gray-400">No items.</td></tr>
             </tbody>
             <tfoot>
-              <tr class="border-t"><td colspan="7" class="px-3 py-1 text-right text-gray-500">Net Total</td><td class="px-3 py-1 text-right text-gray-500">{{ fmt(total) }}</td><td></td></tr>
-              <tr v-if="additionalDiscountPercentage || additionalDiscountAmount"><td colspan="7" class="px-3 py-1 text-right text-gray-500">Additional Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }}, on {{ applyDiscountOn }})</td><td class="px-3 py-1 text-right text-gray-500">-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</td><td></td></tr>
-              <tr class="border-t"><td colspan="7" class="px-3 py-2 text-right font-semibold">≈ Total{{ additionalDiscountPercentage || additionalDiscountAmount ? ' (excl. VAT — final shown after save)' : '' }}</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</td><td></td></tr>
+              <tr class="border-t"><td :colspan="itemColspan - 2" class="px-3 py-1 text-right text-gray-500">Net Total</td><td class="px-3 py-1 text-right text-gray-500">{{ fmt(total) }}</td><td></td></tr>
+              <tr v-if="canSeeDiscount && (additionalDiscountPercentage || additionalDiscountAmount)"><td :colspan="itemColspan - 2" class="px-3 py-1 text-right text-gray-500">Additional Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }}, on {{ applyDiscountOn }})</td><td class="px-3 py-1 text-right text-gray-500">-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</td><td></td></tr>
+              <tr class="border-t"><td :colspan="itemColspan - 2" class="px-3 py-2 text-right font-semibold">≈ Total{{ canSeeDiscount && (additionalDiscountPercentage || additionalDiscountAmount) ? ' (excl. VAT — final shown after save)' : '' }}</td><td class="px-3 py-2 text-right font-semibold">{{ fmt(canSeeDiscount && discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</td><td></td></tr>
             </tfoot>
           </table>
           </div>
@@ -165,8 +167,10 @@
               <div class="grid grid-cols-2 gap-2">
                 <div><label class="mb-1 block text-xs text-gray-500">Qty</label><input v-model.number="row.qty" type="number" class="w-full rounded border px-2 py-1" /></div>
                 <div><label class="mb-1 block text-xs text-gray-500">Rate</label><input v-model.number="row.rate" type="number" class="w-full rounded border px-2 py-1" @input="onRateInput(row)" /></div>
+                <template v-if="canSeeDiscount">
                 <div><label class="mb-1 block text-xs text-gray-500">Disc %</label><input v-model.number="row.discount_percentage" type="number" step="0.01" class="w-full rounded border px-2 py-1" @input="onDiscountInput(row)" /></div>
                 <div><label class="mb-1 block text-xs text-gray-500">Disc Amt</label><input v-model.number="row.discount_amount" type="number" step="0.01" class="w-full rounded border px-2 py-1" @input="onDiscountAmountInput(row)" /></div>
+                </template>
               </div>
               <div>
                 <!-- All Warehouse first (the input), Warehouse below it (the result) —
@@ -203,8 +207,8 @@
             </div>
             <div v-if="!rows.length" class="p-4 text-center text-sm text-gray-400">No items.</div>
             <div class="flex items-center justify-between px-3 pt-2 text-sm text-gray-500"><span>Net Total</span><span>{{ fmt(total) }}</span></div>
-            <div v-if="additionalDiscountPercentage || additionalDiscountAmount" class="flex items-center justify-between px-3 text-sm text-gray-500"><span>Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }})</span><span>-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</span></div>
-            <div class="flex items-center justify-between p-3 font-semibold"><span>≈ Total</span><span>{{ fmt(discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</span></div>
+            <div v-if="canSeeDiscount && (additionalDiscountPercentage || additionalDiscountAmount)" class="flex items-center justify-between px-3 text-sm text-gray-500"><span>Discount ({{ discountMode === 'amount' ? fmt(additionalDiscountAmount) : additionalDiscountPercentage + '%' }})</span><span>-{{ fmt(discountMode === 'amount' ? additionalDiscountAmount : approxDiscountAmount) }}</span></div>
+            <div class="flex items-center justify-between p-3 font-semibold"><span>≈ Total</span><span>{{ fmt(canSeeDiscount && discountMode === 'amount' ? total - (Number(additionalDiscountAmount) || 0) : approxNetAfterDiscount) }}</span></div>
           </div>
         </div>
 
@@ -264,6 +268,12 @@ const paymentType = ref('Cash') // Sales Invoice only; Cash/Credit -> picks the 
 const additionalDiscountPercentage = ref(0) // whole-document discount % (core ERPNext field)
 const additionalDiscountAmount = ref(0) // whole-document flat discount amount (core ERPNext field)
 const applyDiscountOn = ref('Grand Total') // core ERPNext field: 'Grand Total' or 'Net Total'
+// Holders of 'Azzir Hide Discount' don't see the discount fields at all -- line-wise
+// or the header Additional Discount (azzir_fleet.sales_api.get_defaults).
+const canSeeDiscount = ref(true)
+// Item table column count: 9 normally, 7 with Disc %/Disc Amt hidden -- drives the
+// colspans below so the table stays aligned either way.
+const itemColspan = computed(() => (canSeeDiscount.value ? 9 : 7))
 
 // Editable document date. Sales Invoice / Delivery Note use posting_date; Quotation
 // uses transaction_date. Defaults to today; the user can back- or post-date the doc.
@@ -375,6 +385,7 @@ function onCustomerPicked(o) { customerName.value = o?.customer_name || o?.name 
 
 onMounted(async () => {
   defaults.value = await salesDefaults().catch(() => ({}))
+  canSeeDiscount.value = defaults.value.can_see_discount !== false
   company.value = props.edit?.company || props.initial?.company || defaults.value.company || ''
   allowedWh.value = await myAllowedWarehouses(company.value).catch(() => null)
   defaultAllWh.value = (await companyDefaultAllWh(company.value).catch(() => '')) || ''

@@ -14,8 +14,15 @@ SALES_DOCTYPES = {"Quotation", "Sales Invoice", "Delivery Note"}
 # Users without it keep whatever their normal role permissions allow.
 OWN_ONLY_ROLE = "Document Creator"
 # These override the role — a system/sales overseer still sees everyone's sales
-# even if "Document Creator" was also assigned to them.
-SEE_ALL_ROLES = {"Azzir Sales Overseer", "System Manager"}
+# even if "Document Creator" was also assigned to them. A Discount Approver needs
+# this too: their whole job is opening documents SOMEONE ELSE created to approve
+# a discount on them, so being a "Document Creator" themselves (most sales staff
+# are) must not block them from it. Their actual approval scope is still limited
+# separately by their own "Discount Approver Setting" (warehouses / max %, checked
+# at the workflow Approve step) and by any explicit Warehouse/Cost Center User
+# Permission scoped to Quotation/Sales Invoice (_item_restriction_sql below) —
+# this only lifts the ownership restriction, nothing else.
+SEE_ALL_ROLES = {"Azzir Sales Overseer", "System Manager", "Discount Approver"}
 # A 'Document Creator' who ALSO holds this role additionally sees documents owned by
 # Administrator (e.g. the auto-created intercompany docs, or anything created by scripts).
 INTERCOMPANY_VIEWER_ROLE = "Intercompany Viewer"
@@ -229,6 +236,9 @@ def get_defaults() -> dict:
 		"selling_price_list": frappe.db.get_single_value("Selling Settings", "selling_price_list"),
 		"user": frappe.session.user,
 		"can_see_all": _can_see_all(),
+		# Holders of 'Azzir Hide Discount' don't get the discount % / amount fields on
+		# the /sales portal at all -- line-wise or the header Additional Discount.
+		"can_see_discount": "Azzir Hide Discount" not in frappe.get_roles(),
 	}
 
 
