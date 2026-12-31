@@ -4,6 +4,7 @@
 
 import frappe
 from frappe.utils import flt, getdate, get_first_day, get_last_day, nowdate
+from frappe.utils.nestedset import get_descendants_of
 
 
 SALES_DOCTYPES = {"Quotation", "Sales Invoice", "Delivery Note"}
@@ -100,13 +101,23 @@ def _user_permission_values(user: str, allow: str, doctype: str) -> list:
 	Cost Center permission lying around -- which is exactly what broke habili. Requiring
 	an explicit 'Applicable For = Quotation' (or 'Sales Invoice') row makes this opt-in
 	only, on purpose, for exactly the doctype you set it up for. Empty means unrestricted
-	for this doctype."""
+	for this doctype.
+
+	A row on a GROUP Warehouse/Cost Center also covers every warehouse/cost centre
+	nested under it, however deep -- same as Frappe's own tree-doctype User Permission
+	handling, and the same rule 'Discount Approver Setting' already uses for its own
+	warehouse scope -- unless that row has 'Hide descendants' ticked."""
 	rows = frappe.get_all(
 		"User Permission",
 		filters={"user": user, "allow": allow, "applicable_for": doctype},
-		pluck="for_value",
+		fields=["for_value", "hide_descendants"],
 	)
-	return rows
+	values: set = set()
+	for r in rows:
+		values.add(r.for_value)
+		if not r.hide_descendants and frappe.get_meta(allow).is_tree:
+			values.update(get_descendants_of(allow, r.for_value, ignore_permissions=True))
+	return list(values)
 
 
 def _item_restriction_sql(doctype: str, user: str) -> str:
