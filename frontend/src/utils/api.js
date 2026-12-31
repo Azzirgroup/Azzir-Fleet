@@ -99,6 +99,10 @@ export const itemDetails = (item_code, customer, company, price_list, qty = 1) =
   call('azzir_fleet.sales_api.item_details', { item_code, customer, company, price_list, qty })
 export const makeNext = (source_doctype, source_name, target) =>
   call('azzir_fleet.sales_api.make_next', { source_doctype, source_name, target })
+// Current user's effective discount limit % (0 = unrestricted) -- powers the dialog's
+// "Send for Approval" button preview only; the server is authoritative on save.
+export const myDiscountLimit = (owner) =>
+  call('azzir_fleet.discount_limits.my_discount_limit', { owner })
 export const saveDoc = (doc) => call('frappe.client.save', { doc })
 
 export const fmt = (n, currency) => {

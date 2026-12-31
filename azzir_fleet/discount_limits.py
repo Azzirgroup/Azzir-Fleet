@@ -115,6 +115,19 @@ def check_discount_approval(doc, method=None):
 		)
 
 
+@frappe.whitelist()
+def my_discount_limit(owner: str | None = None) -> float:
+	"""Effective discount limit (%) for the CURRENT session user, for a document owned
+	by `owner` (omitted when creating a new one -- owner == session user then) -- same
+	rule as _effective_discount_limit(), the tighter of the two, 0 = unrestricted.
+	Powers the /sales SPA's 'Send for Approval' button preview only -- the server
+	remains authoritative on save (flag_discount_exceeds_limit / check_discount_approval
+	above don't call this; they always use the real saved document)."""
+	owner = owner or frappe.session.user
+	limits = [l for l in (_max_discount(owner), _max_discount(frappe.session.user)) if l]
+	return min(limits) if limits else 0
+
+
 def _approver_setting(user: str) -> dict | None:
 	if not frappe.db.exists("Discount Approver Setting", user):
 		return None

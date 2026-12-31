@@ -2211,7 +2211,6 @@ _PROFORMA_TEMPLATE = """
 				<th style="padding:5px; text-align:right;">Qty</th>
 				{% if show_prices %}
 				<th style="padding:5px; text-align:right;">Price</th>
-				<th style="padding:5px; text-align:right;">Disc</th>
 				<th style="padding:5px; text-align:right;">Tax</th>
 				<th style="padding:5px; text-align:right;">Total (Excl)</th>
 				{% endif %}
@@ -2236,7 +2235,6 @@ _PROFORMA_TEMPLATE = """
 				<td style="padding:5px; text-align:right;">{{ "%.2f"|format(row.qty) }}</td>
 				{% if show_prices %}
 				<td style="padding:5px; text-align:right;">{{ frappe.utils.fmt_money(row.rate, currency=doc.currency) }}</td>
-				<td style="padding:5px; text-align:right;">{{ frappe.utils.fmt_money(row.discount_amount or 0, currency=doc.currency) }}</td>
 				<td style="padding:5px; text-align:right;">{{ frappe.utils.fmt_money(0, currency=doc.currency) }}</td>
 				<td style="padding:5px; text-align:right;">{{ frappe.utils.fmt_money(row.net_amount or row.amount, currency=doc.currency) }}</td>
 				{% endif %}

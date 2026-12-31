@@ -5,7 +5,7 @@
         <h3 class="font-semibold">{{ edit ? `Edit ${doctype} ${edit.name}` : `New ${doctype}` }}</h3>
         <div class="ml-auto flex gap-2">
           <button :disabled="busy" class="rounded-md border px-3 py-1.5 text-sm" @click="save(false)">Save Draft</button>
-          <button :disabled="busy" class="rounded-md px-3 py-1.5 text-sm text-white" :class="belowCost ? 'bg-amber-500 hover:bg-amber-600' : 'azzir-brand'" @click="save(true)">{{ belowCost ? 'Send for Approval' : 'Save &amp; Submit' }}</button>
+          <button :disabled="busy" class="rounded-md px-3 py-1.5 text-sm text-white" :class="needsApproval ? 'bg-amber-500 hover:bg-amber-600' : 'azzir-brand'" @click="save(true)">{{ needsApproval ? 'Send for Approval' : 'Save &amp; Submit' }}</button>
           <button class="rounded-md p-1 text-gray-400 hover:text-gray-700" @click="close">✕</button>
         </div>
       </div>
@@ -232,7 +232,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { insertDoc, submitSalesDoc, saveDoc, itemDetails, salesDefaults, userCanBuySister, sisterDefaultForItem, resolveAllWarehouses, companyDefaultAllWh, myAllowedWarehouses, userWarehouseForItem, fmt } from '@/utils/api.js'
+import { insertDoc, submitSalesDoc, saveDoc, itemDetails, salesDefaults, userCanBuySister, sisterDefaultForItem, resolveAllWarehouses, companyDefaultAllWh, myAllowedWarehouses, userWarehouseForItem, myDiscountLimit, fmt } from '@/utils/api.js'
 import Combo from '@/components/Combo.vue'
 import StockTree from '@/components/StockTree.vue'
 import AddItemsDialog from '@/components/AddItemsDialog.vue'
@@ -280,11 +280,11 @@ const sisterEligible = computed(() => canBuySister.value && sisterDoctype(props.
 const total = computed(() => rows.value.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0))
 // Preview only (no VAT, no exact Grand-Total-base discount sequencing) -- the server
 // recalculates the real net_total/discount_amount/grand_total authoritatively on save,
-// same convention as belowCost below.
+// same convention as needsApproval below.
 const approxDiscountAmount = computed(() => total.value * ((Number(additionalDiscountPercentage.value) || 0) / 100))
 const approxNetAfterDiscount = computed(() => total.value - approxDiscountAmount.value)
 // Additional Discount: editing % or Amount updates the OTHER as a preview only (off
-// the current item total -- an approximation, same convention as belowCost). Which one
+// the current item total -- an approximation, same convention as needsApproval). Which one
 // the user actually typed last is tracked in discountMode -- only THAT one is sent to
 // the server on save (the other sent as 0), so a typed amount is applied exactly as
 // typed instead of being silently replaced by our approximate % conversion.
@@ -322,20 +322,35 @@ function onDiscountAmountInput(row) {
     row.discount_percentage = +(((Number(row.discount_amount) || 0) / plr) * 100).toFixed(2)
   }
 }
-// True when any line is priced BELOW its selling (list) price — or below its
-// buying price when the item has no selling price. The submit then routes to
-// approval, so the button reads "Send for Approval" instead of "Save & Submit".
-// Only meaningful for the Sales Invoice (Quotations have no approval workflow). Flag a
-// line ONLY when a real selling price is loaded and the rate is below it — no buying-price
-// fallback, which used to misfire "Send for Approval" at full price when the price hadn't
-// loaded. The SERVER remains authoritative for the actual approval routing.
-const belowCost = computed(() =>
-  props.doctype === 'Sales Invoice' &&
-  rows.value.some((r) => {
-    if (!r.item_code || !(Number(r.rate) > 0)) return false
-    const selling = Number(r.price_list_rate) || 0
-    return selling > 0 && Number(r.rate) < selling
-  }),
+// The current user's discount limit % (0 = unrestricted) -- fetched once on mount.
+// Only a discount that exceeds it needs approval now; a discount below list price
+// that's still within the limit submits straight through (below_cost alone no longer
+// gates it -- see azzir_fleet.discount_limits / the Below Cost Approval workflows).
+const discountLimitPct = ref(0)
+// Highest discount on the document, as a %% -- mirrors discount_limits.py's
+// _highest_discount() closely enough for a button-label preview (the server remains
+// authoritative on save): the header Additional Discount (whichever of % / Amount is
+// active, Amount converted against the pre-discount total), and each row's discount,
+// converted from its Amount when only that was entered.
+const highestDiscountPct = computed(() => {
+  let highest = discountMode.value === 'percent'
+    ? (Number(additionalDiscountPercentage.value) || 0)
+    : (total.value ? ((Number(additionalDiscountAmount.value) || 0) / total.value) * 100 : 0)
+  for (const r of rows.value) {
+    const plr = Number(r.price_list_rate) || 0
+    let pct = Number(r.discount_percentage) || 0
+    const amt = Number(r.discount_amount) || 0
+    if (amt && plr && !pct) pct = (amt / plr) * 100
+    if (pct > highest) highest = pct
+  }
+  return highest
+})
+// Submit then routes to approval, so the button reads "Send for Approval" instead of
+// "Save & Submit". Both Quotation and Sales Invoice have an active approval workflow.
+const needsApproval = computed(() =>
+  ['Quotation', 'Sales Invoice'].includes(props.doctype) &&
+  discountLimitPct.value > 0 &&
+  highestDiscountPct.value > discountLimitPct.value,
 )
 
 // Changing the company clears the picked customer (it may not belong to the new one),
@@ -363,6 +378,7 @@ onMounted(async () => {
   company.value = props.edit?.company || props.initial?.company || defaults.value.company || ''
   allowedWh.value = await myAllowedWarehouses(company.value).catch(() => null)
   defaultAllWh.value = (await companyDefaultAllWh(company.value).catch(() => '')) || ''
+  discountLimitPct.value = await myDiscountLimit(props.edit?.owner).catch(() => 0)
   if (sisterDoctype(props.doctype)) {
     canBuySister.value = await userCanBuySister().catch(() => false)
   }
